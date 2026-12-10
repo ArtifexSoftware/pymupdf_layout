@@ -8,8 +8,16 @@ import copy
 import numpy as np
 import pymupdf
 from collections import defaultdict
+from enum import Enum
 
 from . import pymupdf_util_watermark
+
+
+class InvisibleText(str, Enum):
+    """Policy for invisible PDF text in the layout input of one page."""
+    KEEP_UNLESS_VISIBLE_TEXT_EXISTS = "KEEP_UNLESS_VISIBLE_TEXT_EXISTS"
+    KEEP = "KEEP"
+    IGNORE = "IGNORE"
 
 
 def get_vector_lines(page, omit_invisible=True):
@@ -434,33 +442,46 @@ def merge_boxes(boxes, iou_threshold=0.5):
     return merged
 
 
-def text_extract(data_dict, box_type, page_width, page_height, blocks):
+def text_extract(data_dict, box_type, page_width, page_height, blocks,
+                 invisible_text=InvisibleText.KEEP_UNLESS_VISIBLE_TEXT_EXISTS):
     """Extract text blocks from PDF page."""
     for block in blocks:
         if block["type"] == 2:
-            text_extract(data_dict, box_type, page_width, page_height, block["blocks"])
+            text_extract(data_dict, box_type, page_width, page_height, block["blocks"], invisible_text)
             continue
         if block["type"] != 0:
             continue
         for line in block["lines"]:
-            x1 = line['bbox'][0]
-            y1 = line['bbox'][1]
-            x2 = line['bbox'][2]
-            y2 = line['bbox'][3]
-
-            txt = []
-            for span in line['spans']:
-                txt.append(span['text'])
-
-            txt = ' '.join(txt).strip()
+            spans = line['spans']
+            x1, y1, x2, y2 = line['bbox']
+            if invisible_text == InvisibleText.IGNORE:
+                painted = pymupdf.mupdf.FZ_STEXT_FILLED | pymupdf.mupdf.FZ_STEXT_STROKED
+                visible = [
+                    span for span in spans
+                    if span.get('alpha', 255) and (span.get('char_flags', painted) & painted)
+                ]
+                if not visible:
+                    continue
+                if len(visible) != len(spans):
+                    rect = pymupdf.Rect(visible[0]['bbox'])
+                    for span in visible[1:]:
+                        rect |= span['bbox']
+                    x1, y1, x2, y2 = rect
+                spans = visible
+            txt = ' '.join(span['text'] for span in spans).strip()
 
             # Filter Empty text
             if txt != '' and 0 <= x2 and x1 <= x2 and x1 <= page_width and 0 <= y2 and y1 <= y2 and y1 <= page_height:
                 bbox = [x1, y1, x2, y2]
-                if bbox not in data_dict['bboxes']:
-                    data_dict['bboxes'].append(bbox)
-                    data_dict['text'].append(txt)
-                    box_type.append(BOX_TEXT)
+                if bbox in data_dict['bboxes']:
+                    # KEEP also admits different text at exactly the same position.
+                    if invisible_text != InvisibleText.KEEP:
+                        continue
+                    if (bbox, txt) in zip(data_dict['bboxes'], data_dict['text']):
+                        continue
+                data_dict['bboxes'].append(bbox)
+                data_dict['text'].append(txt)
+                box_type.append(BOX_TEXT)
 
 
 def create_stext_page(page, flags):
@@ -468,7 +489,8 @@ def create_stext_page(page, flags):
 
 
 def extract_base_elements(page, input_type=('text',), feature_set_name='rf',
-                          max_image_num=500, max_vec_line_num=200, remove_watermarks=None):
+                          max_image_num=500, max_vec_line_num=200, remove_watermarks=None,
+                          invisible_text=InvisibleText.KEEP_UNLESS_VISIBLE_TEXT_EXISTS):
     """
     Extract basic PDF elements without any feature extraction.
 
@@ -670,7 +692,7 @@ def extract_base_elements(page, input_type=('text',), feature_set_name='rf',
             blocks = page.get_text("dict")["blocks"]
         elif blocks is None:
             blocks = page.get_text("dict", textpage=stext_page)["blocks"]
-        text_extract(data_dict, box_type, page_width, page_height, blocks)
+        text_extract(data_dict, box_type, page_width, page_height, blocks, invisible_text)
 
     # Extract checkboxes
     checkboxes = [(widget.rect, widget.field_value) for widget in page.widgets() if

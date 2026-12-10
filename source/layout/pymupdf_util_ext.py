@@ -24,7 +24,8 @@ def _bbox_dedup_key(bbox):
 
 
 def apply_feature_extractors(data_dict, feature_set_name='rf+imf+yf',
-                             input_type=('text'), feature_extractor=None, page=None, page_dict=None):
+                             input_type=('text'), feature_extractor=None, page=None, page_dict=None,
+                             filter_mixed_page=True):
     """
     Apply experimental feature extractors to base data.
 
@@ -99,7 +100,7 @@ def apply_feature_extractors(data_dict, feature_set_name='rf+imf+yf',
     if 'rf' in feature_set_name:
         stext_page = data_dict.get('stext_page')
         if stext_page is not None:
-            extract_rf_features(data_dict, stext_page)
+            extract_rf_features(data_dict, stext_page, filter_mixed_page=filter_mixed_page)
 
     # Apply Youngmin's Features (YF)
     if 'yf' in feature_set_name:
