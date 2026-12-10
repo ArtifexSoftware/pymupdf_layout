@@ -8,7 +8,7 @@ import pymupdf
 import pymupdf.features as rf_features
 
 
-def extract_rf_features(data_dict, stext_page):
+def extract_rf_features(data_dict, stext_page, *, filter_mixed_page=True):
     """Extract Robin's Features (RF) from structured text page."""
     debug_output=False
     has_non_invisible_text = False
@@ -31,7 +31,7 @@ def extract_rf_features(data_dict, stext_page):
                 nnn = dd['num_non_numerals']
                 print(f'Has non invisible text! {nn} {nnn}')
 
-    if has_non_invisible_text:
+    if filter_mixed_page and has_non_invisible_text:
         # Delete all the invisible text!
         for row_idx in range(len(data_dict['bboxes']) - 1, -1, -1):
             if data_dict['custom_features'][row_idx]['invisible'] == 1:

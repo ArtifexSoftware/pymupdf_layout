@@ -1,6 +1,7 @@
 from . import DocumentLayoutAnalyzer
 from . import onnx
 from . import pymupdf_util
+from .pymupdf_util_base import InvisibleText
 
 from pymupdf.layout._build import git_sha
 from pymupdf.layout._build import platform_python_implementation

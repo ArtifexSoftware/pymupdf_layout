@@ -15,6 +15,7 @@ from ..roi_pooling import (extract_bbox_features_by_roi_pooling,
                            DEFAULT_FEATURE_MAP_POOLING_OPS,
                            DEFAULT_CLASS_LOGITS_POOLING_OPS)
 from ..pymupdf_util import create_input_data_from_page
+from ..pymupdf_util_base import InvisibleText
 from ..pymupdf_util_edge import get_edge_attr, get_edge_dim, build_edge_index, compute_edge_gap_bboxes
 from .ImageFeatureExtractorV1 import ImageFeatureExtractorV1
 from .ImageFeatureExtractorV2 import ImageFeatureExtractorV2
@@ -921,16 +922,18 @@ class BoxRFDGNN:
     # Main inference entry point
     # ------------------------------------------------------------------
 
-    def predict(self, page, verbose=False, **kwargs):
+    def predict(self, page, verbose=False, *, invisible_text=InvisibleText.KEEP_UNLESS_VISIBLE_TEXT_EXISTS, **kwargs):
         # Inference
         groups = None
+        input_options = {
+            'input_type': self.input_type,
+            'feature_set_name': self.feature_set_name,
+            'feature_extractor': self.feature_extractor,
+            'remove_watermarks': kwargs.get('remove_watermarks'),
+            'invisible_text': invisible_text,
+        }
         if groups is None:
-            data_dict = create_input_data_from_page(page, options={
-                'input_type': self.input_type,
-                'feature_set_name': self.feature_set_name,
-                'feature_extractor': self.feature_extractor,
-                'remove_watermarks': kwargs.get('remove_watermarks'),
-            })
+            data_dict = create_input_data_from_page(page, options=input_options)
             bboxes = np.array(data_dict['bboxes'], dtype=np.float32)
 
             # Empty input
@@ -1078,12 +1081,7 @@ class BoxRFDGNN:
                     # so we need to recreate it or ensure it's passed.
                     # For now, assuming `data_dict` is available from current inference run.
                     if 'data_dict' not in locals(): # If groups came from cache, data_dict needs to be built
-                         data_dict = create_input_data_from_page(page, options={
-                             'input_type': self.input_type,
-                             'feature_set_name': self.feature_set_name,
-                             'feature_extractor': self.feature_extractor,
-                             'remove_watermarks': kwargs.get('remove_watermarks'),
-                         })
+                         data_dict = create_input_data_from_page(page, options=input_options)
                          bboxes = np.array(data_dict['bboxes'], dtype=np.float32)
 
                     page_image = data_dict['image']
