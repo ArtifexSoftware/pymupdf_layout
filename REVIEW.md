@@ -7,8 +7,11 @@ MuOCR each ship separately.
 
 ## Prepare the checkouts
 
-Check out the head of each PR in a clean Git working tree. Keep these
-directories together, or pass absolute paths with `--core` and `--llm`.
+Check out the PR heads of [PyMuPDF](https://github.com/pymupdf/PyMuPDF),
+[Layout](https://github.com/ArtifexSoftware/pymupdf_layout) and
+[PyMuPDF4LLM](https://github.com/pymupdf/pymupdf4llm) in clean Git working
+trees. Keep these directories together, or pass absolute paths with
+`--core` and `--llm`.
 Use the PR revisions, including the Layout checkout containing this guide.
 The command builds temporary copies of committed files and leaves the
 three checkouts untouched.
@@ -68,6 +71,25 @@ commands from the Layout checkout.
 python -m pip install --no-index --find-links ../review-wheels --find-links ../review-wheels/deps pymupdf==2.4
 python -m pip check
 python -c "import pymupdf4llm; print(pymupdf4llm.to_markdown('../PyMuPDF/tests/resources/small-table.pdf'))"
+```
+
+## Run focused tests for a PR
+
+These optional checks use the installation above. Install the test tools
+with `python -m pip install pytest pandas`. Set `PYMUPDF_SYSINSTALL_ROOT`
+to `-` in your test shell so the PyMuPDF and 4LLM test suites use this
+environment without installing other packages. In PowerShell use
+`$env:PYMUPDF_SYSINSTALL_ROOT = "-"`. In a POSIX shell use
+`export PYMUPDF_SYSINSTALL_ROOT=-`.
+
+Run each suite separately from the Layout directory. The commands cover
+Layout inference and projection, PyMuPDF table cells and redaction, and
+4LLM table rendering and selective OCR, respectively.
+
+```sh
+python -m pytest -q tests/test_model_resources.py tests/test_distribution.py tests/test_vigraph_postprocess.py tests/test_table_projection.py
+python -m pytest -q ../PyMuPDF/tests/test_table_data.py ../PyMuPDF/tests/test_layout_tables.py ../PyMuPDF/tests/test_redaction_snapshot.py
+python -m pytest -q ../pymupdf4llm/tests/test_table_data.py ../pymupdf4llm/tests/test_table_provider_regression.py ../pymupdf4llm/tests/test_vigraph_selective.py
 ```
 
 ## Reuse local inputs
