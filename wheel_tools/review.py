@@ -92,6 +92,9 @@ def build(args, work):
     ocr, ocr_sha = companion(inputs, "muocr")
 
     print("Building full PyMuPDF from the three PRs and MuPDF source", flush=True)
+    if os.name == "nt":
+        # pipcl reads vswhere's JSON using the native Windows code page.
+        os.environ["PYTHONUTF8"] = "0"
     run(python, "-m", "wheel_tools.release", archive, out, "--work-parent", work,
         "--core", core, "--llm", llm, "--runtime", runtime, "--runtime-sha256", runtime_sha,
         "--muocr", ocr, "--muocr-sha256", ocr_sha, cwd=layout)
