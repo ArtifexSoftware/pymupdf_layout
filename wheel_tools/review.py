@@ -9,7 +9,6 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
-import venv
 
 from .release import ARCHIVE_SHA, MUPDF, ROOT, sha
 
@@ -67,7 +66,8 @@ def build(args, work):
         raise ValueError("Unexpected MuPDF archive SHA-256")
 
     print("Preparing an isolated CPython 3.11 build environment", flush=True)
-    venv.create(work / "build", with_pip=True)
+    # Resolve launcher symlinks so venv finds the base interpreter's standard library.
+    run(Path(sys.executable).resolve(), "-I", "-m", "venv", work / "build", cwd=work)
     python = work / "build" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     os.environ["PATH"] = str(python.parent) + os.pathsep + os.environ["PATH"]
     os.environ["VIRTUAL_ENV"] = str(python.parent.parent)
