@@ -20,6 +20,12 @@ need recognition. The 0.2.3 layout model remains available via
 
 ## Building from source
 
+For a local review of the three PyMuPDF 2.4 PRs, follow the
+[review guide](REVIEW.md). Run `python -m wheel_tools.review` here
+with CPython 3.11 and the other two PRs checked out alongside Layout.
+This builds the public MuRuntime and MuOCR revisions and tests the
+installed full wheel without a package release.
+
 The PyMuPDF build combines this checkout with PyMuPDF4LLM. Layout owns
 its Python adapters, three ViGraph MuPack files under
 `source/layout/resources/mupack` and three inference YAML files under
