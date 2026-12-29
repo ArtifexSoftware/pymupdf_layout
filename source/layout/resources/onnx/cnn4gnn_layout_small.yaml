@@ -1,0 +1,28 @@
+model:
+  stage2:
+    stage1_feat_type: dec-all
+    feature_set:
+    - geo-edge
+    - margin
+    - nn_geo
+data:
+  class_list:
+  - text
+  - title
+  - picture
+  - table
+  - list-item
+  - page-header
+  - page-footer
+  - section-header
+  - footnote
+  - caption
+  - formula
+  det_classes:
+  - picture
+  - table
+  - formula
+  vertical_gap: 0.3
+  image_size:
+  - 200
+  - 200

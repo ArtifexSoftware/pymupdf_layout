@@ -433,13 +433,15 @@ def _run(fzpage, target, marks, replay=None):
     return device.skipped
 
 
-def page_without_lines(page, flags, lines):
+def page_without_lines(page, flags, lines, *, return_display_list=False):
     """Return TextPage and Pixmap of a page without the text of the given lines.
 
     The lines are from the "dict" output of page.get_textpage(flags=flags).
     The results are made like those of page.get_textpage(flags=flags) and
     page.get_pixmap(), only that the text objects of these lines are not
     drawn. Text of a line that shares its text object with other text stays.
+    Set return_display_list to reuse the cleaned drawing calls for table crops
+    and text extraction with other flags.
     """
     marks = [_Mark(line) for line in lines]
     fzpage = pymupdf._as_fz_page(page)
@@ -463,5 +465,5 @@ def page_without_lines(page, flags, lines):
     display_list = mupdf.FzDisplayList(mupdf.fz_bound_page(fzpage))
     if _run(fzpage, mupdf.fz_new_list_device(display_list), marks, replay=skipped) != skipped:
         raise RuntimeError("text drawing calls of the page differ between two runs")
-    pixmap = pymupdf.DisplayList(display_list).get_pixmap()
-    return textpage, pixmap
+    filtered = pymupdf.DisplayList(display_list)
+    return textpage, filtered if return_display_list else filtered.get_pixmap()
