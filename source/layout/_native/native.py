@@ -2,7 +2,6 @@
 
 import ctypes as ct
 from functools import cache
-from pathlib import Path
 from types import SimpleNamespace
 import weakref
 
@@ -10,7 +9,7 @@ import numpy as np
 from .bridge import RustSession, Tensor, selected
 from .cpu_library import BUILD, engine
 from .bridge import builtin_abi, page_library
-from .model_pack import ModelPack, ROLES
+from .model_pack import ModelPack
 
 
 @cache
@@ -105,7 +104,7 @@ class Session:
 
     def __init__(
         self,
-        path,
+        role,
         threads,
         *,
         optimized=True,
@@ -116,9 +115,10 @@ class Session:
         if table_mode not in TABLE_MODES:
             raise ValueError(f"Unknown table mode {table_mode}")
         self.pack = pack
-        spec = pack.specs[Path(path).stem]
-        self.tag = ROLES[spec["id"]]
+        spec = pack.specs[role]
+        self.tag = role
         self.metadata = spec.get("metadata", {})
+        self.half_edges = self.metadata.get("vigraph.half_edges") == "1"
         self.inputs = [SimpleNamespace(**i) for i in spec["inputs"]]
         self.outputs = [SimpleNamespace(name=n) for n in spec["outputs"]]
         self.names = spec["outputs"]
@@ -165,7 +165,7 @@ class Session:
         dims = {}
         args = (Tensor * len(self.inputs))()
         for desc, slot in zip(self.inputs, args):
-            if self.metadata.get("cnn4gnn.half_edges") == "1" and desc.name in (
+            if self.half_edges and desc.name in (
                 "edge_index",
                 "node_nbr",
             ):
@@ -199,7 +199,7 @@ class Session:
             slot.rank = arr.ndim
             slot.dims[: arr.ndim] = arr.shape
             slot.n = arr.size
-        if self.metadata.get("cnn4gnn.half_edges") == "1":
+        if self.half_edges:
             if dims["num_edges"] % 2:
                 raise ValueError("Expected forward and reverse edges")
         elif dims.get("N", dims.get("num_nodes", 0)) > 46340:

@@ -196,7 +196,7 @@ def _check_half_edge_order(edge_index):
     stage2 needs: E even, src < dst in the first half, and edge h + k equal
     to edge k reversed (h = E / 2). _build_edges always gives this order;
     the check guards edge lists changed by a pre_model hook or built by
-    other callers of run_onnx. O(E)."""
+    other callers of run_inference. O(E)."""
     ei = np.asarray(edge_index)
     E = ei.shape[1]
     h = E // 2
@@ -206,9 +206,9 @@ def _check_half_edge_order(edge_index):
             and bool((ei[0, :h] < ei[1, :h]).all())):
         return
     raise ValueError(
-        '[CNN4GNN] Stage 2 requires half_edges ordering. Supply forward '
+        '[ViGraph] Stage 2 requires half_edges ordering. Supply forward '
         'pairs (src < dst) followed by the same pairs reversed, as in '
-        'CNN4GNN._build_edges.')
+        'ViGraph._build_edges.')
 
 
 def softmax(x):
@@ -225,14 +225,14 @@ class LayoutGraph:
 
         image_np (1,1,H,W) float32. Returns a dict output name -> array, as
         exported (batch dimension already removed), for example region_pred,
-        text_pred, det_cls. Pass it to run_onnx(stage1=...) to skip stage 1.
+        text_pred, det_cls. Pass it to run_inference(stage1=...) to skip stage 1.
         """
         s1_out = self.session_s1.run(None, {'image': image_np})
         return dict(zip(self._s1_out_names, s1_out))
 
-    def run_onnx(self, image_np, bboxes_px, union_bboxes, edge_index,
-                 text_patterns, margin_features=None, nn_geo_features=None,
-                 return_features=False, stage1=None):
+    def run_inference(self, image_np, bboxes_px, union_bboxes, edge_index,
+                      text_patterns, margin_features=None, nn_geo_features=None,
+                      return_features=False, stage1=None):
         """Run the selected model sessions on prepared arrays.
 
         image_np (1,1,H,W) float32; bboxes_px (N,4); union_bboxes (E,4);
@@ -259,7 +259,7 @@ class LayoutGraph:
                 if n in s1:
                     return s1[n]
             raise KeyError(
-                f'[CNN4GNN] Stage 1 has no output among {names}. '
+                f'[ViGraph] Stage 1 has no output among {names}. '
                 f'Available outputs are {self._s1_out_names}.')
 
         region_pred_np     = _s1_get('region_pred', 'mask_pred')  # (C, H, W)
@@ -312,7 +312,7 @@ class LayoutGraph:
         missing = [n for n in self._s2_in_names if n not in s2_candidates]
         if missing:
             raise RuntimeError(
-                f'[CNN4GNN] Missing Stage 2 inputs {missing}. '
+                f'[ViGraph] Missing Stage 2 inputs {missing}. '
                 f'The model expects {self._s2_in_names}. '
                 f'Available inputs are {sorted(s2_candidates)}. '
                 'For margin_features or nn_geo_features, check that '
@@ -336,7 +336,7 @@ class LayoutGraph:
         names = self.cv_pred['det_classes']
         if det_cls_np.shape[0] != len(names):
             raise ValueError(
-                f'[CNN4GNN] stage1 det_cls has {det_cls_np.shape[0]} classes '
+                f'[ViGraph] stage1 det_cls has {det_cls_np.shape[0]} classes '
                 f'but model.stage1.det_classes lists {len(names)}: {names}')
         dets = decode_fcos(det_cls_np, det_reg_np, det_ctr_np,
                            self.img_h, self.img_w, names,

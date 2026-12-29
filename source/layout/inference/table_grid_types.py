@@ -3,7 +3,7 @@ table_grid_types.py
 
 Shared dataclass of the table recognition result.
 
-CellInfo is the cell level result of CNN4GNNTable: one CellInfo per table cell.
+CellInfo is the cell level result of ViGraphTable: one CellInfo per table cell.
 The grid line based GridPrediction of the removed legacy extractors (V1, V1A,
 V2, V5) no longer exists.
 """
@@ -24,7 +24,7 @@ class CellInfo:
     One table cell.
 
     bbox_idx  : index of the first node of the cell (an index into the
-                group["indicies"] list after CNN4GNN remaps it).
+                group["indicies"] list after ViGraph remaps it).
     row_start : 0-based inclusive start row.
     row_end   : 0-based exclusive end row   (row_span = row_end - row_start).
     col_start : 0-based inclusive start col.

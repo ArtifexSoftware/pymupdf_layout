@@ -148,6 +148,7 @@ def verify(wheel, fixture, folder, upgrade, standalone, links, aptest_revision=N
         "assert not any(find_spec(n) for n in "
         "('onnxruntime','onnx','cv2','vigraph','rapidocr','rapidocr_onnxruntime'))",
     )
+    run(ROOT / "tests/check_pack_only.py")
     run(ROOT / "tests/check_release_host.py", fixture, "rust", "0.2.4")
     run(ROOT / "tests/check_rust_pages.py", fixture)
     run(ROOT / "tests/check_rust_dispatch.py", fixture)

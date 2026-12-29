@@ -1,11 +1,8 @@
 """ViGraph layout inference for the PyMuPDF adapter.
 
-MuRuntime supplies the stage and table sessions. The .onnx suffix on a
-session identifier is part of the model contract recorded in the MuPack.
-Only the inference configuration is read from the resources/onnx directory.
+MuRuntime resolves sessions by role. Both versions use the same table model.
 """
 
-import os
 import functools
 from pathlib import Path
 
@@ -18,7 +15,7 @@ from .hooks import HookRegistry, HookContext, EVENTS as HOOK_EVENTS  # noqa: F40
 from .styles import style_hook
 from .outputs import html_handler, xml_handler, DEFAULT_PRIORITY
 from .DefaultSorter import DefaultSorter
-from .CNN4GNNTable import CNN4GNNTable
+from .ViGraphTable import ViGraphTable
 from .. import fast_ops, table_util
 from .HTMLRenderer import HTMLRenderer as HTMLRenderer
 from .._layout_graph import (
@@ -32,14 +29,9 @@ from .._layout_graph import (
     softmax as softmax,
 )
 
-# ---------------------------------------------------------------------------
-# The runtime passes the layout model identifiers and its YAML together.
-# Both supported layout versions use the same table model.
-# ---------------------------------------------------------------------------
-CONFIG_DIR = Path(__file__).resolve().parent.parent / 'resources' / 'onnx'
+CONFIG_DIR = Path(__file__).resolve().parents[1] / 'resources' / 'config'
+TABLE_CONFIG = CONFIG_DIR / 'vigraph_table_150-64f_multi.yaml'
 TABLE_MODEL_TYPES = ('ViGraphTable',)
-DEFAULT_TABLE_ONNX_PATH = str(CONFIG_DIR / 'cnn4gnn_table_150-64f_multi.onnx')
-DEFAULT_TABLE_YAML_PATH = str(CONFIG_DIR / 'cnn4gnn_table_150-64f_multi.yaml')
 
 
 def normalize_ocr_result(result, img_hw):
@@ -63,21 +55,21 @@ def normalize_ocr_result(result, img_hw):
         bboxes, texts = result
     except (TypeError, ValueError):
         raise ValueError(
-            '[CNN4GNN] ocr_func must return a pair (bboxes, texts)') from None
+            '[ViGraph] ocr_func must return a pair (bboxes, texts)') from None
     texts = [str(t) for t in texts]
     boxes = np.asarray(bboxes, dtype=np.float32)
     if boxes.size == 0:
         if texts:
             raise ValueError(
-                f'[CNN4GNN] ocr_func returned no bboxes but {len(texts)} texts')
+                f'[ViGraph] ocr_func returned no bboxes but {len(texts)} texts')
         return np.zeros((0, 4), dtype=np.float32), []
     if boxes.ndim != 2 or boxes.shape[1] != 4:
         raise ValueError(
-            f'[CNN4GNN] ocr_func bboxes must have shape (N, 4), '
+            f'[ViGraph] ocr_func bboxes must have shape (N, 4), '
             f'got {boxes.shape}')
     if len(texts) != len(boxes):
         raise ValueError(
-            f'[CNN4GNN] ocr_func returned {len(boxes)} bboxes but '
+            f'[ViGraph] ocr_func returned {len(boxes)} bboxes but '
             f'{len(texts)} texts')
 
     h, w = img_hw
@@ -113,12 +105,12 @@ def normalize_use_ocr(value):
         return 'auto'
     if value in USE_OCR_MODES:
         return value
-    raise ValueError(f'[CNN4GNN] use_ocr must be None, "auto" or "always", '
+    raise ValueError(f'[ViGraph] use_ocr must be None, "auto" or "always", '
                      f'got {value!r}')
 
 
-class CNN4GNN(LayoutGraph):
-    """ViGraph CNN4GNN layout analysis model.
+class ViGraph(LayoutGraph):
+    """ViGraph layout analysis model.
 
     The network is deployed as two stages. Stage 1 (backbone +
     decoders) runs once per page.  Stage 2 (GNN heads) receives the
@@ -128,8 +120,7 @@ class CNN4GNN(LayoutGraph):
     Parameters
     ----------
     model_cfg_path    : path to the inference YAML.
-    stage1_onnx_path, stage2_onnx_path : session identifiers for the selected pack.
-    session_factory   : resolve each identifier to a MuRuntime session.
+    session_factory   : create a MuRuntime session by role (stage1, stage2, table).
     edge_threshold    : float -- minimum edge probability to classify as connected.
     det_score_thresh  : float -- minimum FCOS detection score.
     det_nms_iou       : float -- NMS IoU threshold for FCOS detections.
@@ -137,11 +128,11 @@ class CNN4GNN(LayoutGraph):
                         built-in OCR print no messages.
     table_model_type  : 'ViGraphTable' (default) or None.
                         None = no table recognition (table groups get no
-                        table_cells). ViGraphTable uses CNN4GNNTable and
-                        fills table_cells only (table_grid is always None).
+                        table_cells). ViGraphTable fills table_cells only
+                        (table_grid is always None).
                         Its model is loaded on the first table, or
                         explicitly by load_table_model(), which also accepts
-                        a session identifier and configuration. A PDF page with a text layer
+                        a custom decoder configuration. A PDF page with a text layer
                         gives it the nodes of that layer; OCR and image
                         pages give it the OCR boxes and the page image.
                         The model runs on CPU. The legacy 'TableGridModelV5'
@@ -156,17 +147,15 @@ class CNN4GNN(LayoutGraph):
                         ocr_func(bgr_img) -> (bboxes, texts), with bgr_img a
                         BGR uint8 (H, W, 3) array, bboxes N line level boxes
                         [x1, y1, x2, y2] in pixels of bgr_img and texts N
-                        str. None uses the bundled ViGraph OCR models. Exceptions raised by ocr_func are
+                        str. None uses the session factory for OCR. Exceptions raised by ocr_func are
                         not caught. Can be replaced later through the
                         attribute self.ocr_func.
     """
 
-    _table_class = CNN4GNNTable
+    _table_class = ViGraphTable
 
     def __init__(self,
                  model_cfg_path,
-                 stage1_onnx_path,
-                 stage2_onnx_path,
                  edge_threshold    = 0.55,
                  det_score_thresh  = 0.3,
                  det_nms_iou       = 0.5,
@@ -224,8 +213,8 @@ class CNN4GNN(LayoutGraph):
         # Runtime sessions
         # ------------------------------------------------------------------
         self._session_factory = session_factory
-        self.session_s1 = session_factory(stage1_onnx_path)
-        self.session_s2 = session_factory(stage2_onnx_path)
+        self.session_s1 = session_factory('stage1')
+        self.session_s2 = session_factory('stage2')
         # Stage1 outputs / stage2 inputs are addressed BY NAME, never by
         # position or hard-coded key: the exported tensor set changes
         # whenever the model's export signature does (e.g. the 9-output
@@ -236,13 +225,11 @@ class CNN4GNN(LayoutGraph):
         self._s2_out_names = [o.name for o in self.session_s2.get_outputs()]
         meta = (self.session_s2.get_modelmeta().custom_metadata_map
                 if hasattr(self.session_s2, 'get_modelmeta') else {})
-        self.stage2_half_edges = meta.get('cnn4gnn.half_edges') == '1'
+        self.stage2_half_edges = meta.get('vigraph.half_edges') == '1'
         # Version-specific table behavior is selected by the deployment.
         self.style_tables = True
         self.graph_ops = fast_ops
         self.table_ops = table_util
-        self._log(f'[CNN4GNN] Stage 1: {stage1_onnx_path}')
-        self._log(f'[CNN4GNN] Stage 2: {stage2_onnx_path}')
 
         # ------------------------------------------------------------------
         # Image size: inferred from session input shape (most reliable).
@@ -264,43 +251,42 @@ class CNN4GNN(LayoutGraph):
             ds_sz = ds_cfg.get('image_size', None)
             if ds_sz is None:
                 raise KeyError(
-                    "[CNN4GNN] 'data.image_size' is required in the model config "
+                    "[ViGraph] 'data.image_size' is required in the model config "
                     "but was not found. Please set it explicitly "
                     "(e.g. data.image_size: [300, 300]).")
             self.img_w, self.img_h = int(ds_sz[0]), int(ds_sz[1])
 
         if ocr_func is None:
             from .ocr import BuiltinOCR
-            from .._native.models import ort_factory
-            ocr_func = BuiltinOCR(ort_factory())
+            ocr_func = BuiltinOCR(session_factory)
         self.ocr_func = ocr_func
 
         # ------------------------------------------------------------------
         # Table model
         #   None             : no table recognition.
-        #   ViGraphTable     : CNN4GNNTable (default), loaded on first use or
+        #   ViGraphTable     : default, loaded on first use or
         #                      by load_table_model(). Runs on CPU.
         # ------------------------------------------------------------------
         if table_model_type == 'TableGridModelV5':
             raise ValueError(
-                "[CNN4GNN] table_model_type 'TableGridModelV5' has been "
+                "[ViGraph] table_model_type 'TableGridModelV5' has been "
                 "removed; use 'ViGraphTable' or None")
         if (table_model_type is not None
                 and table_model_type not in TABLE_MODEL_TYPES):
             raise ValueError(
-                f'[CNN4GNN] table_model_type must be None or one of '
+                f'[ViGraph] table_model_type must be None or one of '
                 f'{TABLE_MODEL_TYPES}, got {table_model_type!r}')
         self.table_model_type     = table_model_type
-        self.table_model          = None    # CNN4GNNTable
+        self.table_model          = None    # ViGraphTable
 
         if table_model_type is not None and 'table' not in self.class_names:
-            self._log('[CNN4GNN] Warning: "table" is not in class_list, '
+            self._log('[ViGraph] Warning: "table" is not in class_list, '
                       'table extraction is disabled.')
             self.table_model_type = None
 
-        self._log(f'[CNN4GNN] Classes   : {self.class_names}')
-        self._log(f'[CNN4GNN] Image size: {self.img_w}x{self.img_h}')
-        self._log(f'[CNN4GNN] Source render scale: {self.render_scale} '
+        self._log(f'[ViGraph] Classes   : {self.class_names}')
+        self._log(f'[ViGraph] Image size: {self.img_w}x{self.img_h}')
+        self._log(f'[ViGraph] Source render scale: {self.render_scale} '
                   f'(page image resized to the model input size, as in the '
                   f'training dataset)')
 
@@ -378,10 +364,8 @@ class CNN4GNN(LayoutGraph):
         (src_h, src_w, 3). scale overrides render_scale (used for the
         scale 1 table crops).
 
-        The PKL image is this color render stored as JPEG; the training
-        dataset decodes it with IMREAD_COLOR (BGR), resizes it with
-        resize_image and only then applies to_gray (see
-        CNN4GNNDataset._process_raw). _source_to_image does the same here.
+        Match the training data by resizing the BGR image before
+        converting it to grayscale in _source_to_image.
         """
         s   = self.render_scale if scale is None else float(scale)
         mat = pymupdf.Matrix(s, s)
@@ -462,8 +446,7 @@ class CNN4GNN(LayoutGraph):
                 if x2 <= x1 or y2 <= y1:
                     continue
                 text = ''.join(s.get('text', '') for s in line.get('spans', []))
-                # Skip lines that are empty or whitespace-only (matches
-                # CNN4GNNDataset filtering so train/inference inputs are consistent)
+                # Skip whitespace-only lines as in the training data.
                 if not text.strip():
                     continue
                 bboxes_pt.append([x1,    y1,    x2,    y2   ])  # PDF point coords
@@ -519,12 +502,12 @@ class CNN4GNN(LayoutGraph):
             return node_logits, edge_logits
         if not isinstance(res, dict):
             raise TypeError(
-                f'[CNN4GNN] logits hook must return None or a dict with '
+                f'[ViGraph] logits hook must return None or a dict with '
                 f"'node_logits' / 'edge_logits', got {type(res).__name__}")
         unknown = set(res) - {'node_logits', 'edge_logits'}
         if unknown:
             raise KeyError(
-                f'[CNN4GNN] logits hook returned unknown keys {sorted(unknown)}')
+                f'[ViGraph] logits hook returned unknown keys {sorted(unknown)}')
         out = {'node_logits': node_logits, 'edge_logits': edge_logits}
         for k in ('node_logits', 'edge_logits'):
             v = res.get(k)
@@ -533,11 +516,11 @@ class CNN4GNN(LayoutGraph):
             v = np.asarray(v, dtype=np.float32)
             if v.shape != out[k].shape:
                 raise ValueError(
-                    f'[CNN4GNN] logits hook returned {k} of shape {v.shape}, '
+                    f'[ViGraph] logits hook returned {k} of shape {v.shape}, '
                     f'expected {out[k].shape}')
             if not np.isfinite(v).all():
                 raise ValueError(
-                    f'[CNN4GNN] logits hook returned non-finite {k}')
+                    f'[ViGraph] logits hook returned non-finite {k}')
             out[k] = v
         return out['node_logits'], out['edge_logits']
 
@@ -680,7 +663,7 @@ class CNN4GNN(LayoutGraph):
             image        BGR uint8 source image the crops are cut from
             image_scale  pixels of image per page unit (render_scale)
             page_size    (w, h) of the page in the units of bboxes
-        CNN4GNN specific keys:
+        ViGraph specific keys:
             model_image  (H, W) float32 model input
             bboxes_px    (N, 4) bboxes in model input pixels
             bboxes_src   (N, 4) bboxes in source image pixels, or None
@@ -776,7 +759,7 @@ class CNN4GNN(LayoutGraph):
                       else needed)
         if do_ocr:
             if verbose:
-                print(f'[CNN4GNN] OCR instead of the text layer '
+                print(f'[ViGraph] OCR instead of the text layer '
                       f'(use_ocr={ocr_mode}) ...')
             bboxes_px, bboxes_pt, texts, bboxes_src = (
                 self._extract_bboxes_ocr_page(prep['src'], page_size,
@@ -812,7 +795,7 @@ class CNN4GNN(LayoutGraph):
         """
         bboxes_pt = np.asarray(bboxes_pt, dtype=np.float32).reshape(-1, 4)
         if len(texts) != len(bboxes_pt):
-            raise ValueError(f'[CNN4GNN] set_nodes: {len(texts)} texts for '
+            raise ValueError(f'[ViGraph] set_nodes: {len(texts)} texts for '
                              f'{len(bboxes_pt)} boxes')
         pw, ph = data['page_size']
         sx, sy = self.img_w / pw, self.img_h / ph
@@ -840,7 +823,7 @@ class CNN4GNN(LayoutGraph):
         sw, sh = data['source_size']
         if abs(sw - size[0]) > 1e-3 or abs(sh - size[1]) > 1e-3:
             raise ValueError(
-                f'[CNN4GNN] data_dict was made for a {sw:g}x{sh:g} page but '
+                f'[ViGraph] data_dict was made for a {sw:g}x{sh:g} page but '
                 f'predict() got a {size[0]:g}x{size[1]:g} page')
 
     # ------------------------------------------------------------------
@@ -938,7 +921,7 @@ class CNN4GNN(LayoutGraph):
     def is_image_page(self, page):
         """Compatibility stub for the BoxRFDGNN interface.
 
-        CNN4GNN has no separate image page detector, so this always returns
+        ViGraph has no separate image page detector, so this always returns
         False.
         """
         return False
@@ -965,43 +948,25 @@ class CNN4GNN(LayoutGraph):
         order = sorter.sort(_PageWidth, groups, groups)
         return [groups[i] for i in order]
 
-    def load_table_model(self, onnx_path=None, model_yaml=None,
-                         **table_kwargs):
-        """Load CNN4GNNTable and select table_model_type 'ViGraphTable'.
+    def load_table_model(self, model_yaml=None, **table_kwargs):
+        """Load the table session early or override its decoder settings.
 
-        Without this call the default model is loaded on the first table.
-        Call it to load early, or to use another model.
-
-        Args:
-            onnx_path    : logical identifier of the table session.
-            model_yaml   : inference configuration for the table model.
-            table_kwargs : decoder options passed to CNN4GNNTable.
-                           split_tables=False
-                           (a model with the same_table channel) keeps one
-                           grid per box, the behaviour before multi table
-                           support.
-
-        Returns the CNN4GNNTable instance (also kept in self.table_model).
+        By default the first table triggers loading. Set split_tables=False
+        to keep one grid per box even when the model detects several tables.
         """
-        default_onnx = onnx_path is None
-        if default_onnx:
-            onnx_path = DEFAULT_TABLE_ONNX_PATH
-        if model_yaml is None and default_onnx:
-            model_yaml = DEFAULT_TABLE_YAML_PATH
-        if model_yaml is not None and not os.path.exists(model_yaml):
-            raise FileNotFoundError(model_yaml)
+        if model_yaml is None:
+            model_yaml = TABLE_CONFIG
         self.table_model = self._table_class(
-            onnx_path, model_yaml=model_yaml, session_factory=self._session_factory,
-            table_ops=self.table_ops,
-            **table_kwargs)
+            model_yaml=model_yaml, session_factory=self._session_factory,
+            table_ops=self.table_ops, **table_kwargs)
         self.table_model_type = 'ViGraphTable'
-        self._log(f'[CNN4GNN] Table model: {onnx_path}')
+        self._log(f'[ViGraph] Table configuration: {model_yaml}')
         return self.table_model
 
     def _extract_tables(self, groups, bboxes_pt, texts, page=None, data=None):
         """Fill table_grid (always None) and table_cells of every table group.
 
-        ViGraphTable (CNN4GNNTable) works for every input; see
+        ViGraphTable works for every input; see
         _extract_tables_vigraph.
 
         Returns the list of groups. It is the input list itself, except that
@@ -1016,7 +981,7 @@ class CNN4GNN(LayoutGraph):
                                             page, data)
 
     def _extract_tables_vigraph(self, groups, bboxes_pt, texts, page, data):
-        """CNN4GNNTable on every table group.
+        """ViGraphTable on every table group.
 
         Input of the model:
           * PDF page with a text layer: table_model.predict(page, bbox). The
@@ -1024,13 +989,13 @@ class CNN4GNN(LayoutGraph):
             its training data.
           * OCR page or image input: table_model.predict_nodes(...) with the
             page image (data['image'], data['image_scale']) and the boxes and
-            texts that CNN4GNN has (OCR lines, in page units).
+            texts that ViGraph has (OCR lines, in page units).
 
         group['table_grid']   : None (the model has no grid lines).
         group['table_cells']  : one CellInfo per table cell. bbox_idx and
                                 bbox_indices are positions in
                                 group['indicies'].
-        group['table_result'] : raw result dict of CNN4GNNTable.predict
+        group['table_result'] : raw result dict of ViGraphTable.predict
                                 (n_rows, n_cols, header flags). Only set when
                                 the model produced a result.
 
@@ -1127,7 +1092,7 @@ class CNN4GNN(LayoutGraph):
         return best, ok
 
     def _remap_cell_indices(self, cells, nodes_pt, group, bboxes_arr):
-        """Convert node ids of CNN4GNNTable to positions in group['indicies'].
+        """Convert node ids of ViGraphTable to positions in group['indicies'].
 
         A table node is assigned to the group line that covers most of its
         area (at least 50 percent). Nodes without such a line are dropped.
@@ -1257,7 +1222,7 @@ class CNN4GNN(LayoutGraph):
                         different size raises ValueError.
         return_raw    : bool (kwarg) -- return a dict, see Returns.
         return_groups : bool (kwarg) -- return the group dicts instead of
-                        det_result (the behaviour of the old CNN4GNN default).
+                        det_result (the previous default).
         return_det    : bool (kwarg) -- also return the FCOS detections,
                         as a tuple (primary_result, fcos_results). With
                         return_raw the FCOS detections are stored under the
@@ -1317,7 +1282,7 @@ class CNN4GNN(LayoutGraph):
         else:
             kwargs.pop('page_or_image', None)
         if page is None:
-            raise TypeError('[CNN4GNN] predict() needs a page or an image')
+            raise TypeError('[ViGraph] predict() needs a page or an image')
 
         return_det     = kwargs.get('return_det',     False)
         return_raw     = kwargs.get('return_raw',     False)
@@ -1332,7 +1297,7 @@ class CNN4GNN(LayoutGraph):
 
         if verbose and (kwargs.get('filter_img_bboxes')
                         or kwargs.get('expand_by_vectors')):
-            print('[CNN4GNN] filter_img_bboxes and expand_by_vectors are '
+            print('[ViGraph] filter_img_bboxes and expand_by_vectors are '
                   'ignored by this model')
 
         is_image_input = isinstance(page, np.ndarray)
@@ -1419,12 +1384,12 @@ class CNN4GNN(LayoutGraph):
             nn_geo_features = ctx.nn_geo_features
 
         # ------------------------------------------------------------------
-        # 4. model inference (see run_onnx). Stage 1 comes from the
+        # 4. model inference (see run_inference). Stage 1 comes from the
         #    data_dict cache and runs only if it is not there yet.
         # ------------------------------------------------------------------
         stage1 = self._ensure_stage1(data)
         (node_logits, edge_logits,
-         det_cls_np, det_reg_np, det_ctr_np, _feats) = self.run_onnx(
+         det_cls_np, det_reg_np, det_ctr_np, _feats) = self.run_inference(
             image_np, bboxes_px, union_bboxes, edge_index, text_patterns,
             margin_features, nn_geo_features, return_features=True,
             stage1=stage1)
@@ -1448,7 +1413,7 @@ class CNN4GNN(LayoutGraph):
             edge_logits = ctx.edge_logits
 
         if verbose:
-            print(f'[CNN4GNN] {N} nodes, {edge_index.shape[1]} edges')
+            print(f'[ViGraph] {N} nodes, {edge_index.shape[1]} edges')
 
         # ------------------------------------------------------------------
         # 5-7. Node / edge decoding and grouping (shared with the cached
@@ -1480,7 +1445,7 @@ class CNN4GNN(LayoutGraph):
             edge_labels = ctx.edge_labels
 
         if verbose:
-            print(f'[CNN4GNN] {len(groups)} groups')
+            print(f'[ViGraph] {len(groups)} groups')
 
         # Attach the raw line bboxes merged into each group (same as
         # BoxRFDGNN), then the table grids.
@@ -1563,7 +1528,7 @@ class CNN4GNN(LayoutGraph):
             if fcos_results is not None:
                 out['fcos_results'] = fcos_results
             if kwargs.get('return_logits', False):
-                # Raw stage2 outputs, for cache-vs-onnx diagnosis.
+                # Raw stage 2 outputs for comparison with cached predictions.
                 out['node_logits'] = np.asarray(node_logits, dtype=np.float32)
                 out['edge_logits'] = np.asarray(edge_logits, dtype=np.float32)
                 out['bboxes_pt']   = np.asarray(bboxes_pt, dtype=np.float32)
@@ -1643,7 +1608,7 @@ class CNN4GNN(LayoutGraph):
         handler of key at priority DEFAULT_PRIORITY. A user hook of a lower
         priority number that writes outputs[key] replaces the default."""
         if groups is not None and data_dict is None:
-            raise ValueError('[CNN4GNN] to_html needs data_dict together '
+            raise ValueError('[ViGraph] to_html needs data_dict together '
                              'with groups')
         use_ocr  = predict_kwargs.pop('use_ocr', None)
         ocr_func = predict_kwargs.pop('ocr_func', None)

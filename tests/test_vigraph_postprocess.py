@@ -3,7 +3,7 @@ import pytest
 
 from pymupdf.layout.common_util import group_node_by_edge, layout_threads
 from pymupdf.layout.DocumentLayoutAnalyzer import _PageInput
-from pymupdf.layout.inference.CNN4GNN import CNN4GNN
+from pymupdf.layout.inference.ViGraph import ViGraph
 
 
 def test_sparse_edges_keep_the_upper_triangle():
@@ -20,7 +20,7 @@ def test_node_matching_preserves_ties_across_chunks():
     nodes = np.tile([0, 0, 10, 10], (257, 1))
     nodes[128] = [20, 20, 30, 30]
     lines = np.array([[0, 0, 5, 10], [5, 0, 10, 10]], dtype=np.float32)
-    best, ok = CNN4GNN._node_to_group_lines(nodes, {"indicies": [1, 0]}, lines)
+    best, ok = ViGraph._node_to_group_lines(nodes, {"indicies": [1, 0]}, lines)
     assert not best.any()
     assert np.flatnonzero(~ok).tolist() == [128]
 
@@ -97,8 +97,8 @@ def test_missing_legacy_engine_reports_muruntime_recovery(monkeypatch):
 
 
 def test_table_timing_keeps_legacy_key_for_inference():
-    from pymupdf.layout.inference.CNN4GNNTable import CNN4GNNTable
+    from pymupdf.layout.inference.ViGraphTable import ViGraphTable
 
     timing = dict(n_nodes=2, n_edges=1, total=0.5, prep=0.1, onnx=0.3, decode=0.1)
-    line = CNN4GNNTable.format_timing(timing)
+    line = ViGraphTable.format_timing(timing)
     assert "inference 0.30" in line and "onnx" not in line

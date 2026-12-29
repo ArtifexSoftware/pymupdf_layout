@@ -42,14 +42,14 @@ PACKS = {
 
 
 YAML_HASHES = {
-    "cnn4gnn_layout_medium.yaml": "b764f88a5f414e96e5d11ff47485b38b0d70f757470994a49c428af228848e90",
-    "cnn4gnn_layout_small.yaml": "e5813172b60355cd92d36f10b4bd85b6f465d8fdea063fa35674d0869ae42b71",
-    "cnn4gnn_table_150-64f_multi.yaml": "7ed3b443ffcf4407e882756d7412fae50f03394335914fdbfc81896989ffb747"
+    "vigraph_layout_medium.yaml": "b764f88a5f414e96e5d11ff47485b38b0d70f757470994a49c428af228848e90",
+    "vigraph_layout_small.yaml": "e5813172b60355cd92d36f10b4bd85b6f465d8fdea063fa35674d0869ae42b71",
+    "vigraph_table_150-64f_multi.yaml": "7ed3b443ffcf4407e882756d7412fae50f03394335914fdbfc81896989ffb747"
 }
 
 
 def check_inference_yaml(resources):
-    expected = {PREFIX + "resources/onnx/" + k: v for k, v in YAML_HASHES.items()}
+    expected = {PREFIX + "resources/config/" + k: v for k, v in YAML_HASHES.items()}
     actual = {
         name: sha256(data.replace(b"\r\n", b"\n")).hexdigest()
         for name, data in resources.items()
@@ -77,8 +77,8 @@ def distribution_files(layout_root):
         if path.name != "_build.py"
     }
     required = RUNTIME_MODULES | {
-        "__init__.py", "DocumentLayoutAnalyzer.py", "inference/CNN4GNN.py",
-        "inference/CNN4GNNTable.py", "inference/HTMLRenderer.py", "inference/ocr.py",
+        "__init__.py", "DocumentLayoutAnalyzer.py", "inference/ViGraph.py",
+        "inference/ViGraphTable.py", "inference/HTMLRenderer.py", "inference/ocr.py",
         "table_util.py",
     }
     if not required.issubset(modules):

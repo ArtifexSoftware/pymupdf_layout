@@ -9,7 +9,7 @@ import numpy as np
 from .bridge import RustSession, selected
 from .cpu_library import engine
 from .bridge import builtin_abi, page_library
-from .model_pack import ModelPack, sha
+from .model_pack import ModelPack
 from muocr import PACKS, Image as _Image, model_path
 
 
@@ -100,7 +100,7 @@ def _direct():
 
 
 @cache
-def reference(role, resource, rust):
+def reference(role, rust):
     if not available(role):
         raise RuntimeError(f"Missing OCR model or runtime support for {role}")
     rec = role == "ocr_rec"
@@ -109,19 +109,16 @@ def reference(role, resource, rust):
         if rust is not None
         else _direct().vg_ocr_abi(rec).decode("ascii")
     )
-    pack = ModelPack(
+    return ModelPack(
         model_path(role),
         abi,
         PACKS[role],
     )
-    if resource is not None and sha(resource.read_bytes()) != pack.manifest["sources"][0]["sha256"]:
-        raise ValueError(f"OCR model pack does not match {resource.name}")
-    return pack
 
 
 class Session:
-    def __init__(self, role, resource, threads):
-        self.pack = reference(role, resource, page_library())
+    def __init__(self, role, threads):
+        self.pack = reference(role, page_library())
         self.rec = role == "ocr_rec"
         self.threads = threads
         self.rust = (

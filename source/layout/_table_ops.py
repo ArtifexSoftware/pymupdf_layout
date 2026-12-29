@@ -333,9 +333,7 @@ def table_edge_features(bboxes, edge_index, chunk: int = 512, use_between: bool 
 
 
 # ----------------------------------------------------------------------
-# 4b. Node level features of the layout experiments (verbatim copies of
-#     get_directional_margin_features / get_nn_geo_features of
-#     CNN4GNNDataset.py, kept identical on purpose).
+# 4b. Node features follow the same definitions as the layout training data.
 #     For tables pass the size of the table content (crop after resize, not
 #     including the padding) as img_w / img_h of the margin features.
 # ----------------------------------------------------------------------
@@ -622,7 +620,7 @@ def _decode_single(bboxes, edge_index, edge_probs, row_span=None, col_span=None,
     candidate graph are merged when they cannot collide and lie in the same
     horizontal band (see _merge_sparse_columns; merge_overlap is the minimum
     extent overlap).  Off by default so that training metrics stay as they
-    were; CNN4GNNTable switches it on.
+    were; ViGraphTable switches it on.
 
     Returns dict(cells, n_rows, n_cols, n_conflicts, col_merges).  Each cell is
     dict(node_ids, bbox, row, col, row_span, col_span).  col_merges lists the

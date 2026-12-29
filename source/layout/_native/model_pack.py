@@ -13,6 +13,10 @@ MAGIC = b"MUPACK\x01\0"
 PREFIX = struct.Struct("<8sI32s")
 MAX_HEADER = 64 * 1024
 
+# Published packs predate the ViGraph name. Normalize their metadata only
+# after validating the original header, contract ABI and weights.
+_LEGACY_NAME = "cnn4gnn"
+
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
@@ -103,7 +107,8 @@ class ModelPack:
                 isinstance(s, dict)
                 and isinstance(s.get("name"), str)
                 and s["name"].startswith(
-                    spec["role"] + "_" if spec.get("role") in OCR_ROLES else "cnn4gnn_"
+                    spec["role"] + "_" if spec.get("role") in OCR_ROLES
+                    else ("vigraph_", _LEGACY_NAME + "_")
                 )
                 and Path(s["name"]).stem == s["name"]
                 and isinstance(s.get("sha256"), str)
@@ -122,14 +127,18 @@ class ModelPack:
 
     @property
     def specs(self):
-        m = self.manifest
-        return {
-            source["name"]: dict(
-                id=(ROLES + OCR_ROLES).index(spec.get("role", ROLES[i])),
-                sha256=source["sha256"],
-                **spec,
+        """Index sessions by role, independent of the original export names."""
+        manifest = self.manifest
+        specs = {}
+        models = manifest["contract"]["models"]
+        for i, (source, spec) in enumerate(zip(manifest["sources"], models, strict=True)):
+            # The original three-model pack and single Stage 1 pack use position.
+            role = spec.get("role", ROLES[i])
+            metadata = spec.get("metadata", {})
+            for key in tuple(metadata):
+                if key.startswith(_LEGACY_NAME + "."):
+                    metadata["vigraph." + key.removeprefix(_LEGACY_NAME + ".")] = metadata.pop(key)
+            specs[role] = dict(
+                id=(ROLES + OCR_ROLES).index(role), sha256=source["sha256"], **spec
             )
-            for i, (source, spec) in enumerate(
-                zip(m["sources"], m["contract"]["models"], strict=True)
-            )
-        }
+        return specs

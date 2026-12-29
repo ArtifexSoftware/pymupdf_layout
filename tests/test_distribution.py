@@ -52,7 +52,7 @@ class Distribution(unittest.TestCase):
     def test_modified_inference_yaml(self):
         with self.assertRaisesRegex(ValueError, "inference YAML"):
             bundle.check_inference_yaml({
-                bundle.PREFIX + "resources/onnx/" + name: b"unreviewed"
+                bundle.PREFIX + "resources/config/" + name: b"unreviewed"
                 for name in bundle.YAML_HASHES
             })
 

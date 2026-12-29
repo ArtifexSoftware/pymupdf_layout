@@ -1,7 +1,7 @@
 """
 hooks.py
 
-Event delegate registry for CNN4GNN (ASCII comments only).
+Event delegate registry for ViGraph (ASCII comments only).
 
     model.hook('post_model', fn, priority=0, on_error='raise')
     model.unhook('post_model', fn)

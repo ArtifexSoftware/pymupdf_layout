@@ -4,12 +4,12 @@ HTMLRenderer.py
 Model independent HTML renderer for layout analysis results.
 
 It turns the groups of a page into HTML. It does not know any model: it only
-reads the group dicts that CNN4GNN.predict returns plus the line texts and
+reads the group dicts that ViGraph.predict returns plus the line texts and
 boxes of the page.
 
     renderer = HTMLRenderer(skip_header_footer=False)
     fragment = renderer.fragment(groups, texts, bboxes)   # one <div class="page">
-    fragment = renderer.fragment_from(res)                # res of CNN4GNN.predict(return_raw=True)
+    fragment = renderer.fragment_from(res)                # res of ViGraph.predict(return_raw=True)
     html     = renderer.document([fragment])              # complete document
 
 Extra attributes of a block (block_attrs hook). The renderer does not know what they
@@ -17,7 +17,7 @@ mean; the caller decides, for example to link a block to its group in a viewer:
 
     renderer.fragment_from(res, block_attrs=lambda idx, group: {'data-gid': idx})
 
-CNN4GNN.to_html(page) does all of this for one page.
+ViGraph.to_html(page) does all of this for one page.
 
 Group keys that are read
     class_name   : text, title, section-header, list-item, caption, footnote,
@@ -134,7 +134,7 @@ class HTMLRenderer:
 
     def fragment_from(self, res: dict, skip_header_footer: bool | None = None,
                       **kwargs: Any) -> str:
-        """fragment() of a result dict, for example CNN4GNN.predict(return_raw=True).
+        """fragment() of a result dict, for example ViGraph.predict(return_raw=True).
 
         Needs the keys groups and texts, and the line boxes under bboxes or
         node_bboxes. Other keys are ignored, so the renderer stays independent

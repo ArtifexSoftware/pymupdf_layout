@@ -20,7 +20,6 @@ line prediction: store group['table_grid'] = None.
 
 from __future__ import annotations
 
-import os
 import time
 
 import numpy as np
@@ -41,16 +40,15 @@ def _load_model_yaml(path):
     return y.get('model', {}) or {}, y.get('data', {}) or {}
 
 
-class CNN4GNNTable(TableGraph):
-    def __init__(self, onnx_path, model_yaml=None, render_scale=1.0,
+class ViGraphTable(TableGraph):
+    def __init__(self, model_yaml, render_scale=1.0,
                  thr_cell=0.5, thr_row=0.5, thr_col=0.5, thr_flag=0.5,
                  granularity=None,
                  diagnose=False, merge_cols=True, col_merge_overlap=0.5,
                  trim_cols=True, vote_flags=True, flag_vote_min_cells=3,
                  split_tables=True, thr_table=0.5, min_table_nodes=4,
                  use_row_header=False, *, session_factory, table_ops=tu):
-        """onnx_path   : logical model identifier for the table session.
-        model_yaml  : table inference configuration.
+        """model_yaml  : table inference configuration.
         thr_cell/row/col : edge probability thresholds of the decoder.
         thr_flag    : a header flag is set for a cell when the mean flag
                       probability of its nodes is above this value.
@@ -95,8 +93,6 @@ class CNN4GNNTable(TableGraph):
 
         After every predict(), self.last_timing holds the time of the steps
         (see predict)."""
-        if model_yaml is None:
-            model_yaml = os.path.join(os.path.dirname(os.path.abspath(onnx_path)), 'model.yaml')
         mcfg, data = _load_model_yaml(model_yaml)
         table = data.get('table', {}) or {}
         d = tu.TABLE_INPUT_DEFAULTS
@@ -130,16 +126,15 @@ class CNN4GNNTable(TableGraph):
         self.thr_table = float(thr_table)
         self.min_table_nodes = int(min_table_nodes)
 
-        self.onnx_path = onnx_path
         self.diagnose = bool(diagnose)
         self.last_result = None
         self.last_timing = None
-        self.session = session_factory(onnx_path)
+        self.session = session_factory('table')
         self.input_names = [i.name for i in self.session.get_inputs()]
         self.output_names = [o.name for o in self.session.get_outputs()]
         for need in ('image', 'bboxes', 'edge_index', 'text_patterns', 'edge_feat'):
             if need not in self.input_names:
-                raise ValueError(f'{onnx_path}: input {need} missing, got {self.input_names}')
+                raise ValueError(f'ViGraphTable: input {need} missing, got {self.input_names}')
         self.in_ch = int(mcfg.get('backbone', {}).get('in_ch', 1))
         self.edge_use_between = bool(
             (mcfg.get('stage2', {}).get('geo_feat', {}) or {}).get('edge_use_between', True))

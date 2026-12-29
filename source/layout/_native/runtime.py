@@ -14,17 +14,10 @@ import numpy as np
 from ..inference.hooks import HookRegistry
 from ..common_util import layout_threads
 from .local_correction import Correction
-from .models import Deployment, OCR_FILES, PACK_ONLY, ROLES
+from .model_pack import OCR_ROLES, ROLES
+from .models import Deployment
 
 DEFAULT_VERSION = "0.2.4"
-
-
-def _default_backend():
-    if PACK_ONLY:
-        return "c"
-    from ._research import default_backend
-
-    return default_backend()
 
 
 @dataclass(frozen=True)
@@ -109,11 +102,9 @@ class Runtime:
     @classmethod
     def from_environment(cls):
         version = os.environ.get("PYMUPDF_LAYOUT_VERSION", DEFAULT_VERSION).strip()
-        backend = (
-            os.environ.get("PYMUPDF_LAYOUT_BACKEND", _default_backend()).strip().lower()
-        )
+        backend = os.environ.get("PYMUPDF_LAYOUT_BACKEND", "c").strip().lower()
         overrides = {}
-        for role in (*ROLES, *OCR_FILES):
+        for role in (*ROLES, *OCR_ROLES):
             key = f"PYMUPDF_LAYOUT_BACKEND_{role.upper()}"
             if key in os.environ:
                 overrides[role] = os.environ[key].strip().lower()
@@ -137,7 +128,7 @@ class Runtime:
         self._state = Lock()
         self._serial = RLock()
         self._routes = {None: (Route(), None)}
-        self._backend = _default_backend() if backend is None else backend
+        self._backend = "c" if backend is None else backend
         self._publish(Deployment(version, threads, self._backend, backends, pack))
 
     @property
@@ -176,22 +167,17 @@ class Runtime:
 
     def select(self, version, *, backend=None, backends=None, models=None):
         """Retain the engine across version switches unless explicitly replaced."""
+        if models:
+            raise ValueError("Use a compatible MuPack to replace ViGraph models")
         with self._writer:
             if backend is None:
-                backend = "ort" if models else self._backend
-            self._publish(
-                Deployment(version, self._threads, backend, backends, models=models)
-            )
+                backend = self._backend
+            self._publish(Deployment(version, self._threads, backend, backends))
             self._backend = backend
 
     def reload_onnx(self, models):
-        """Replace ONNX models in research builds. Release builds support only MuPack reloads."""
-        if PACK_ONLY:
-            raise ValueError("This ViGraph distribution supports only MuPack reloads")
-        from ._research import replace_onnx
-
-        with self._writer:
-            self._publish(replace_onnx(self._deployment, self._threads, models))
+        """Reject legacy model replacements without changing the active pack."""
+        raise ValueError("This ViGraph distribution supports only MuPack reloads")
 
     def reload(self, path, *, sha256, small=False, sgc=False):
         """Set small=True for 0.2.4 Stage 1 or sgc=True for Stage 2."""
@@ -199,8 +185,6 @@ class Runtime:
             raise ValueError("Expected the approved SHA-256 for this deployment")
         with self._writer:
             cur = self._deployment
-            if not (cur.pack or cur.small_pack or cur.sgc_pack):
-                raise ValueError("No MuPack model selected")
             if small and sgc:
                 raise ValueError("Replace one pack at a time")
             if sgc and cur.sgc_pack is None:
@@ -209,20 +193,16 @@ class Runtime:
                 raise ValueError("Small pack requires native 0.2.4 Stage 1")
             from . import native
 
-            if cur.pack is None and not (small or sgc):
-                small = cur.small_pack is not None
-                sgc = not small
             pack = native.load_pack(path, sha256=sha256, small=small, sgc=sgc)
             self._publish(
                 Deployment(
                     cur.version,
                     self._threads,
-                    "c" if PACK_ONLY else "ort",
+                    self._backend,
                     cur.backends,
-                    cur.pack if small or sgc else pack,
-                    cur.models,
-                    pack if small else cur.small_pack,
-                    pack if sgc else cur.sgc_pack,
+                    pack=cur.pack if small or sgc else pack,
+                    small_pack=pack if small else cur.small_pack,
+                    sgc_pack=pack if sgc else cur.sgc_pack,
                 )
             )
 

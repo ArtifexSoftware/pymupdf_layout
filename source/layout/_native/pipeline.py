@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import numpy as np
 from .. import _table_ops as tu
-from ..inference.CNN4GNN import CNN4GNN
-from ..inference.CNN4GNNTable import CNN4GNNTable
+from ..inference.ViGraph import ViGraph
+from ..inference.ViGraphTable import ViGraphTable
 from .bridge import page_library
 from .cpu_library import engine
 
@@ -300,7 +300,7 @@ def span_median(a):
     return np.median(a)
 
 
-class NativeTable(CNN4GNNTable):
+class NativeTable(ViGraphTable):
     graph_class = TableOps
     ops = None
 
@@ -462,7 +462,7 @@ def page_ops(threads):
 OPS = page_ops(1)
 
 
-class NativeLayout(CNN4GNN):
+class NativeLayout(ViGraph):
     _table_class = NativeTable
     ops = OPS
 
@@ -490,7 +490,7 @@ class WindowLayout(NativeLayout):
     def _source_to_image(self, src):
         if self.ops.rust:
             return super()._source_to_image(src)
-        return CNN4GNN._source_to_image(self, src)
+        return ViGraph._source_to_image(self, src)
 
     def _build_stage2_inputs(self, bboxes_px, texts, bboxes_src=None):
         # SGC can exceed the signed int32 pair range. Keep the windowed
@@ -502,7 +502,7 @@ class WindowLayout(NativeLayout):
             and (bboxes_src is None or np.asarray(bboxes_src).dtype == np.float32)
         ):
             return super()._build_stage2_inputs(bboxes_px, texts, bboxes_src)
-        return CNN4GNN._build_stage2_inputs(self, bboxes_px, texts, bboxes_src)
+        return ViGraph._build_stage2_inputs(self, bboxes_px, texts, bboxes_src)
 
     def _build_node_neighbors(self, edge_index, n):
         return self.ops.neighbors(edge_index, n)
@@ -517,4 +517,4 @@ class WindowLayout(NativeLayout):
             and len(node_labels) == len(node_scores)
         ):
             return super()._group_nodes(*args)
-        return CNN4GNN._group_nodes(self, *args)
+        return ViGraph._group_nodes(self, *args)

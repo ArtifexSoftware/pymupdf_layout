@@ -20,9 +20,9 @@ native/build/
 *.mupack
 !/.github/workflows/*.yml
 !/.github/workflows/*.yaml
-!/source/layout/resources/onnx/cnn4gnn_layout_medium.yaml
-!/source/layout/resources/onnx/cnn4gnn_layout_small.yaml
-!/source/layout/resources/onnx/cnn4gnn_table_150-64f_multi.yaml
+!/source/layout/resources/config/vigraph_layout_medium.yaml
+!/source/layout/resources/config/vigraph_layout_small.yaml
+!/source/layout/resources/config/vigraph_table_150-64f_multi.yaml
 !/source/layout/resources/mupack/default.mupack
 !/source/layout/resources/mupack/small.mupack
 !/source/layout/resources/mupack/sgc.mupack

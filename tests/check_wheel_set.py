@@ -21,6 +21,9 @@ def model_files(wheels, *, baseline=False):
                     continue
                 key = Path(name).name
                 data = archive.read(name)
+                if baseline and key.startswith("cnn4gnn_") and key.endswith(".yaml"):
+                    # Only the config file names changed. Compare every byte as before.
+                    key = "vigraph_" + key.removeprefix("cnn4gnn_")
                 if key.lower().endswith(".onnx"):
                     assert name == "pymupdf4llm/ocr/ocr_decision_model.onnx", name
                     assert hashlib.sha256(data).hexdigest() == (

@@ -4,10 +4,11 @@ import sys
 from functools import partial
 
 from pymupdf.layout import _build, common_util
-from pymupdf.layout._native import model_pack
+from pymupdf.layout._native import model_pack, models
 from pymupdf.layout._native.cpu_library import BUILD
 from pymupdf.layout._native.model_pack import sha
-from pymupdf.layout._native.models import ROOT, load_ocr, ort_factory
+from pymupdf.layout.inference.ViGraph import CONFIG_DIR, ViGraph
+from pymupdf.layout.inference.ViGraphTable import ViGraphTable
 from pymupdf.layout.runtime import Runtime
 
 
@@ -15,12 +16,12 @@ def check():
     assert _build.mupack_only
     assert not hasattr(model_pack, "write_pack")
     assert not (BUILD / "_research.py").exists()
-    assert not list(ROOT.rglob("*.onnx"))
-    assert len(list(ROOT.glob("*.yaml"))) == 3
+    assert not hasattr(models, "ort_factory")
+    assert not list(CONFIG_DIR.parents[1].rglob("*.onnx"))
+    assert len(list(CONFIG_DIR.glob("*.yaml"))) == 3
     for action in (
         lambda: common_util.session_options(1),
-        lambda: ort_factory()("stage1"),
-        lambda: load_ocr(None, None),
+        lambda: models.load_ocr(None, None),
     ):
         try:
             action()
@@ -35,8 +36,15 @@ def check():
         runtime.select(version)
         with runtime.request() as model:
             digest = model.base_sha256
+            assert isinstance(model, ViGraph)
+            assert isinstance(model.table_model, ViGraphTable)
+            sessions = model.session_s1, model.session_s2, model.table_model.session
+            assert tuple(session.tag for session in sessions) == model_pack.ROLES
+            assert model.stage2_half_edges == model.session_s2.half_edges == (version == "0.2.4")
             if version == "0.2.3":
                 assert digest == "cea850e76f4c850a51563d5cb7f2518da09a4c461b2b27df1db06c432e214387"
+            else:
+                assert digest == "d06a6f5ee5ca502288b3318e222cdc0034c1391cc204c7e09f13866ac5ebc16b"
         for name in (("default", "small", "sgc") if version == "0.2.4" else ("default",)):
             path = BUILD / (name + ".mupack")
             runtime.reload(path, sha256=sha(path.read_bytes()), small=name == "small", sgc=name == "sgc")

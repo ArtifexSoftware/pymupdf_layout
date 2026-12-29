@@ -15,15 +15,7 @@ def layout_threads(intra_threads=0):
 
 
 def session_options(intra_threads=0):
-    # Legacy research providers import this function before creating sessions.
-    try:
-        from ._native._research import session_options as options
-    except ModuleNotFoundError as exc:
-        if exc.name != f"{__package__}._native._research":
-            raise
-        raise RuntimeError("This MuPack distribution has no ORT session options") from None
-
-    return options(intra_threads)
+    raise RuntimeError("This MuPack distribution has no ORT session options")
 
 
 def get_edge_by_directional_nn(bbox: np.ndarray, dist_threshold: int, vertical_gap: float = 0.3):

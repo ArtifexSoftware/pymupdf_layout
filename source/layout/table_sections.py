@@ -30,7 +30,7 @@ def _section(group, cells, positions):
     box[:4] = [op(b[i] for b in lines) for i, op in enumerate((min, min, max, max))]
     part = dict(group, group_bbox=box, bboxes=lines, table_cells=local,
                 indicies=[group["indicies"][i] for i in positions])
-    # Like CNN4GNN's multi-table projection, retain original graph node ids
+    # Like ViGraph's multi-table projection, retain original graph node ids
     # and diagnostics but expose only this table's decode cells and shape.
     result = group.get("table_result")
     if result:

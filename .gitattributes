@@ -1,2 +1,2 @@
 *.mupack binary
-source/layout/resources/onnx/*.yaml text eol=lf
+source/layout/resources/config/*.yaml text eol=lf
