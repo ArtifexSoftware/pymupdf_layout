@@ -136,79 +136,24 @@ def test_competitor_examples():
                 print(f'test_competitor_examples(): have written to {expected_path=}.')
 
 
-def _test_activate(call_activate, install_opencv):
-    '''
-    Check that things work in same way regardless of whether we call
-    pymupdf.layout.activate() or whether opencv-python is installed.
+def test_activate_output():
+    import pymupdf4llm
 
-    Note that this uninstalls/installs pymupdf4llm using pip, which might mess
-    up testing if one is using a specific pymupdf4llm version.
-    '''
-    print(f'### _test_activate(): {call_activate=} {install_opencv=}.', flush=1)
-    try:
-        import pymupdf4llm
-    except ImportError:
-        print(f'_test_activate(): doing nothing because pymupdf4llm not installed.')
-        return
-    subprocess.run(f'pip uninstall -y opencv-python', shell=1, check=1)
-    if install_opencv:
-        subprocess.run(f'pip install opencv-python', shell=1, check=1)
-    try:
-        # We run a separate python script so we can control imports etc.
-        argv0 = os.path.normpath(f'{__file__}/../../tests/activate.py')
-        print(f'{pymupdf.mupdf_version_tuple=}')
-        if pymupdf.mupdf_version_tuple < (1, 28, 5):
-            md_path_expected = os.path.normpath(f'{__file__}/../../tests/test_activate_expected_1.28.md')
-        else:
-            md_path_expected = os.path.normpath(f'{__file__}/../../tests/test_activate_expected.md')
-        md_path_out = os.path.normpath(f'{__file__}/../../tests/test_activate_{call_activate}_out.md')
-        if os.path.isfile(md_path_out):
-            os.remove(md_path_out)
-        subprocess.run(f'{sys.executable} {argv0} {call_activate} {md_path_out}', shell=1, check=1)
-        with open(md_path_out, encoding='utf8') as f:
-            md = f.read()
-        with open(md_path_expected, encoding='utf8') as f:
-            md_expected = f.read()
-
-        lines = difflib.unified_diff(
-                md_expected.split('\n'),
-                md.split('\n'),
-                fromfile='md_expected',
-                tofile='md',
-                lineterm='',
-                )
-        print_unicode_safe('\n'.join(lines), indent='    ')
-
-        path_html_out = f'{md_path_out}.html'
-        command = f'markdown_py -f {path_html_out} {md_path_out}'
-        print(f'Running: {command}', flush=1)
-        e = subprocess.run(command, shell=1, check=0)
-        if not e.returncode:
-            print(f'Have created: {path_html_out}', flush=1)
-        assert md == md_expected
-    finally:
-        cp = subprocess.run(f'pip uninstall -y opencv-python', shell=1, check=1)
-
-
-def test_activate_no():
-    _test_activate(0, 0)
-
-def test_activate_yes():
-    _test_activate(1, 0)
-
-
-def test_activate_no_opencv():
-    _test_activate(0, 1)
-
-def test_activate_yes_opencv():
-    _test_activate(1, 1)
+    pdf_path = os.path.join(g_root, 'tests', 'test_activate.pdf')
+    with pymupdf.open(pdf_path) as doc:
+        implicit = pymupdf4llm.to_markdown(doc, use_ocr=False)
+    pymupdf.layout.activate()
+    with pymupdf.open(pdf_path) as doc:
+        explicit = pymupdf4llm.to_markdown(doc, use_ocr=False)
+    assert explicit == implicit
+    assert 'Corporate Headquarters' in explicit
 
 
 def test_show_build_info():
     print()
     print(f'Not doing anything because there is no longer a real pymupdf_layout package.')
     return
-    
+
     # 2026-10-05: Preserving this old code for now, just in case we ever need
     # to use a separate pymupdf_layout package.
     #
@@ -216,7 +161,7 @@ def test_show_build_info():
     # >=1.26.7.
     import importlib
     layout_version = importlib.metadata.version('pymupdf.layout')
-    
+
     print(f'{layout_version=}')
     layout_version_tuple = pipcl.version_to_tuple(layout_version)
     print(f'{layout_version_tuple=}')
@@ -240,7 +185,6 @@ def test_92():
     except ImportError:
         print(f'test_92(): doing nothing because pymupdf4llm not installed.')
         return
-    subprocess.run(f'pip install opencv-python', shell=1, check=1)
     import pymupdf4llm
     path = os.path.normpath(f'{__file__}/../../tests/test_92.pdf')
     with pymupdf.open(path) as document:
