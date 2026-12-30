@@ -17,8 +17,8 @@ from .release import ROOT, check_wheel, markers, sha
 
 def check_dependencies(folder, digests):
     """Authenticate both wheels before pip resolves them from the wheelhouse."""
-    runtime, = folder.glob("muruntime-0.1.0-py3-none-*.whl")
-    ocr = folder / "muocr-0.3.2-py3-none-any.whl"
+    runtime, = folder.glob("muinfer-0.1.0-py3-none-*.whl")
+    ocr = folder / "muocr-0.3.3-py3-none-any.whl"
     if {p.name: sha(p) for p in (runtime, ocr)} != digests:
         raise ValueError("Split wheel digest mismatch")
 
@@ -48,7 +48,7 @@ def check_aptest(wheel, revision):
     """Check a local Aptest candidate without promoting it to a release set."""
     report = check_wheel(wheel, False)
     results = json.loads((wheel.parent / "results.json").read_bytes())
-    info = results["packages"]["pymupdf"]["muruntime"]
+    info = results["packages"]["pymupdf"]["muinfer"]
     check_dependencies(wheel.parent, info["dependencies"])
     if (
         info["revision"] != revision
@@ -93,7 +93,7 @@ def verify(wheel, fixture, folder, upgrade, standalone, links, aptest_revision=N
     env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("PYMUPDF_", "MURUNTIME_", "VIGRAPH_", "PYTHON", "PIP_"))
+        if not key.startswith(("PYMUPDF_", "MUINFER_", "VIGRAPH_", "PYTHON", "PIP_"))
     }
     env.update(PYMUPDF_LAYOUT_THREADS="1", OPENBLAS_NUM_THREADS="1")
     target = folder / "test"
@@ -129,8 +129,8 @@ def verify(wheel, fixture, folder, upgrade, standalone, links, aptest_revision=N
     run(
         "-c",
         "import pymupdf,importlib.metadata as m,sys; "
-        "import muocr, muruntime; "
-        "assert m.version('muocr') == '0.3.2' and m.version('muruntime') == '0.1.0'; "
+        "import muocr, muinfer; "
+        "assert m.version('muocr') == '0.3.3' and m.version('muinfer') == '0.1.0'; "
         "assert pymupdf.VersionBind == '2.4' and pymupdf.VersionFitz == '1.28.7'; "
         "assert all(m.version(n)=='2.4' for n in sys.argv[1:])",
         "pymupdf",

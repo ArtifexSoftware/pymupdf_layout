@@ -13,8 +13,8 @@ from urllib.request import urlopen
 from .release import ARCHIVE_SHA, MUPDF, ROOT, sha
 
 
-RUNTIME = "2efc73d82ffbf48bca88c095720c20c2dd07b0dd"
-OCR = "792b75a946d36b90fd589cd23ee73deae7cad7de"
+RUNTIME = "4fab79d4535aac189a5b408e75bfa1f85b9e82e6"
+OCR = "472ae63376e552d3f9df514c20ded73a7bfe2ff7"
 TABLE = Path("tests/resources/small-table.pdf")
 
 
@@ -82,9 +82,9 @@ def build(args, work):
 
     inputs = args.wheels or work / "companions"
     if not args.wheels:
-        runtime_src = public_source("MuRuntime", RUNTIME, work)
+        runtime_src = public_source("MuInfer", RUNTIME, work)
         run(python, "verify.py", "--out", inputs, cwd=runtime_src)
-    runtime, runtime_sha = companion(inputs, "muruntime")
+    runtime, runtime_sha = companion(inputs, "muinfer")
     if not args.wheels:
         ocr_src = public_source("MuOCR", OCR, work)
         run(python, "verify.py", "--runtime-wheel", runtime, "--runtime-sha256", runtime_sha,
@@ -106,7 +106,7 @@ def build(args, work):
     for name in ("core", "layout", "4llm"):
         print(f"  {name} {report[name]}")
     if not args.wheels:
-        print(f"  MuRuntime {RUNTIME}\n  MuOCR {OCR}")
+        print(f"  MuInfer {RUNTIME}\n  MuOCR {OCR}")
     shutil.copytree(out, args.out)
     print(f"Verified {args.out / wheel.name}", flush=True)
 
@@ -117,7 +117,7 @@ def main():
     p.add_argument("--llm", type=Path, default=ROOT.parent / "pymupdf4llm")
     p.add_argument("--out", type=Path, default=ROOT.parent / "review-wheels")
     p.add_argument("--archive", type=Path, help="Use a local MuPDF 1.28.7 source archive")
-    p.add_argument("--wheels", type=Path, help="Trusted MuRuntime and MuOCR wheels with checksums")
+    p.add_argument("--wheels", type=Path, help="Trusted MuInfer and MuOCR wheels with checksums")
     p.add_argument("--find-links", type=Path, help="Offline Python build and runtime dependencies")
     args = p.parse_args()
     if sys.implementation.name != "cpython" or sys.version_info[:2] != (3, 11):
@@ -130,7 +130,7 @@ def main():
     if not (args.core / TABLE).is_file() or not (args.llm / "src").is_dir():
         p.error("Check out the PyMuPDF and pymupdf4llm PRs or specify --core and --llm")
     for key in list(os.environ):
-        if key.startswith(("MUOCR_", "MURUNTIME_", "VIGRAPH_", "PYMUPDF_LAYOUT_")):
+        if key.startswith(("MUOCR_", "MUINFER_", "VIGRAPH_", "PYMUPDF_LAYOUT_")):
             del os.environ[key]
     os.environ.pop("PYTHONPATH", None)
     os.environ["GIT_TERMINAL_PROMPT"] = "0"

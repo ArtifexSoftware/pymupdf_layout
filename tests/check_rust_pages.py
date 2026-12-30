@@ -75,7 +75,7 @@ def check():
         sys.modules
     )
     result["libraries"] = sorted(
-        {Path(f).name for f in files if "muruntime" in Path(f).name.lower()}
+        {Path(f).name for f in files if "muinfer" in Path(f).name.lower()}
     )
     assert len(result["libraries"]) == 1
     print(json.dumps(result))

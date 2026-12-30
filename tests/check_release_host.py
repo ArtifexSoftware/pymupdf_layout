@@ -42,10 +42,10 @@ def main():
     if native and bool(model.ops.rust) != (args.engine == "rust"):
         raise ValueError("Wrong page implementation")
     if native:
-        import muruntime
-        BUILD = Path(muruntime.__file__).parent
+        import muinfer
+        BUILD = Path(muinfer.__file__).parent
 
-        expected = "muruntime" if args.engine == "rust" else "engine"
+        expected = "muinfer" if args.engine == "rust" else "engine"
         libraries = [
             f for f in BUILD.iterdir() if f.suffix in (".dll", ".so", ".dylib")
         ]

@@ -40,7 +40,7 @@ def check(missing, simulate):
 
     def audit(event, args):
         if event == "ctypes.dlopen" and str(args[0]).endswith(
-            ("engine.dll", "engine.so", "muruntime.dll", "libmuruntime.so")
+            ("engine.dll", "engine.so", "muinfer.dll", "libmuinfer.so")
         ):
             attempts.append(args[0])
 

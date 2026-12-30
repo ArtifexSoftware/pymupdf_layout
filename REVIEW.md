@@ -2,7 +2,7 @@
 
 Use this workflow to test the three PRs together before their wheels are
 published. The full PyMuPDF wheel contains both Layout and PyMuPDF4LLM.
-Their two small companion wheels carry upgrade metadata. MuRuntime and
+Their two small companion wheels carry upgrade metadata. MuInfer and
 MuOCR each ship separately.
 
 ## Prepare the checkouts
@@ -43,8 +43,8 @@ python -m wheel_tools.review
 The first run needs access to GitHub, the MuPDF download site and the
 Python package index. It downloads the [MuPDF 1.28.7 source archive](https://mupdf.com/downloads/archive/mupdf-1.28.7-source.tar.gz)
 and checks its SHA-256. It installs the [build requirements](wheel_tools/release-requirements.txt)
-in a temporary environment, builds [MuRuntime](https://github.com/ArtifexSoftware/MuRuntime/commit/2efc73d82ffbf48bca88c095720c20c2dd07b0dd)
-and tests [MuOCR](https://github.com/ArtifexSoftware/MuOCR/commit/792b75a946d36b90fd589cd23ee73deae7cad7de)
+in a temporary environment, builds [MuInfer](https://github.com/ArtifexSoftware/MuInfer/commit/4fab79d4535aac189a5b408e75bfa1f85b9e82e6)
+and tests [MuOCR](https://github.com/ArtifexSoftware/MuOCR/commit/472ae63376e552d3f9df514c20ded73a7bfe2ff7)
 with that exact runtime wheel. The PyMuPDF build uses those same two wheels.
 No private model inputs, previous PyMuPDF installation or release service
 are needed.
@@ -96,9 +96,9 @@ python -m pytest -q ../pymupdf4llm/tests/test_table_data.py ../pymupdf4llm/tests
 
 Use `--archive PATH` for an existing copy of the pinned MuPDF source archive.
 To skip Rust compilation, supply a trusted directory containing one matching
-MuRuntime wheel and one MuOCR wheel, each with the `.whl.sha256` file created
+MuInfer wheel and one MuOCR wheel, each with the `.whl.sha256` file created
 by its repository's `verify.py`. Build MuOCR with `--runtime-wheel` pointing
-at that MuRuntime wheel. The checksum files detect accidental changes.
+at that MuInfer wheel. The checksum files detect accidental changes.
 Only use inputs from a trusted build.
 
 For a fully offline build, prepare the Python wheels on a connected machine

@@ -1,18 +1,18 @@
-"""MuRuntime session dispatch. The host keeps verified model packs alive."""
+"""MuInfer session dispatch. The host keeps verified model packs alive."""
 
 import ctypes as ct
 from functools import cache
 import os
 import weakref
 
-from muruntime import Tensor, library, packaged
+from muinfer import Tensor, library, packaged
 from .cpu_library import engine
 
 
 def selected():
     mode = os.environ.get("PYMUPDF_LAYOUT_NATIVE_RUNTIME")
     if mode is None:
-        # Use the installed MuRuntime library when present. Keep legacy C builds working.
+        # Use the installed MuInfer library when present. Keep legacy C builds working.
         return packaged().is_file()
     if mode not in ("c", "rust"):
         raise ValueError("PYMUPDF_LAYOUT_NATIVE_RUNTIME must be c or rust")
@@ -21,7 +21,7 @@ def selected():
 
 def _check(rc, operation):
     if rc != 0:
-        raise RuntimeError(f"MuRuntime {operation} failed with status {rc}")
+        raise RuntimeError(f"MuInfer {operation} failed with status {rc}")
 
 
 @cache
@@ -92,7 +92,7 @@ class RustSession:
         target = result if dst is None else dst
         status = self.lib.mr_v1_run(self.ctx, inputs, len(inputs), target, len(target))
         if status != (1 if dst is None else 0):
-            raise RuntimeError(f"{tag} failed with MuRuntime status {status}")
+            raise RuntimeError(f"{tag} failed with MuInfer status {status}")
         self.calls += 1
 
     def release(self):

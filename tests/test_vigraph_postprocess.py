@@ -79,7 +79,7 @@ def test_mupack_rejects_ort(options):
         Runtime(version="0.2.4", **options)
 
 
-def test_missing_legacy_engine_reports_muruntime_recovery(monkeypatch):
+def test_missing_legacy_engine_reports_muinfer_recovery(monkeypatch):
     from pymupdf.layout._native import cpu_library
 
     def unavailable(path):
@@ -92,7 +92,7 @@ def test_missing_legacy_engine_reports_muruntime_recovery(monkeypatch):
         cpu_library.engine.__wrapped__()
     message = str(error.value)
     assert "engine.so" in message and isinstance(error.value.__cause__, OSError)
-    assert "PYMUPDF_LAYOUT_NATIVE_RUNTIME" in message and "muruntime" in message
+    assert "PYMUPDF_LAYOUT_NATIVE_RUNTIME" in message and "muinfer" in message
     assert "PYMUPDF_LAYOUT_BACKEND" not in message and "onnxruntime" not in message
 
 

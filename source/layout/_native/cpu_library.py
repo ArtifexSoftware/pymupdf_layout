@@ -1,4 +1,4 @@
-"""Load the legacy C layout engine. MuRuntime handles Rust CPU selection."""
+"""Load the legacy C layout engine. MuInfer handles Rust CPU selection."""
 
 import ctypes as ct
 import os
@@ -7,7 +7,7 @@ from functools import cache
 import platform
 import sys
 
-from muruntime import has_avx2_fma
+from muinfer import has_avx2_fma
 
 
 def check_cpu():
@@ -36,7 +36,7 @@ def engine():
         raise RuntimeError(
             f"Cannot load the legacy C layout engine {directory / library}. "
             "For standard PyMuPDF, unset PYMUPDF_LAYOUT_NATIVE_RUNTIME and "
-            "check that the matching muruntime wheel is installed. "
+            "check that the matching muinfer wheel is installed. "
             "For a C build, check PYMUPDF_LAYOUT_NATIVE_DIR and the OpenMP runtime."
         ) from exc
 

@@ -28,7 +28,7 @@ def check(path, mode):
     loaded = []
 
     def guard(event, args):
-        if event == "ctypes.dlopen" and "muruntime" in Path(str(args[0])).name.lower():
+        if event == "ctypes.dlopen" and "muinfer" in Path(str(args[0])).name.lower():
             loaded.append(Path(args[0]).name)
 
     sys.addaudithook(guard)
@@ -87,7 +87,7 @@ if __name__ == "__main__":
         env = {
             k: v
             for k, v in os.environ.items()
-            if not k.startswith("PYMUPDF_LAYOUT_") and k != "MURUNTIME_LIBRARY"
+            if not k.startswith("PYMUPDF_LAYOUT_") and k != "MUINFER_LIBRARY"
         }
         env["PYMUPDF_LAYOUT_THREADS"] = "1"
         hashes = set()

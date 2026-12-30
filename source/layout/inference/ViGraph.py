@@ -1,6 +1,6 @@
 """ViGraph layout inference for the PyMuPDF adapter.
 
-MuRuntime resolves sessions by role. Both versions use the same table model.
+MuInfer resolves sessions by role. Both versions use the same table model.
 """
 
 import functools
@@ -120,7 +120,7 @@ class ViGraph(LayoutGraph):
     Parameters
     ----------
     model_cfg_path    : path to the inference YAML.
-    session_factory   : create a MuRuntime session by role (stage1, stage2, table).
+    session_factory   : create a MuInfer session by role (stage1, stage2, table).
     edge_threshold    : float -- minimum edge probability to classify as connected.
     det_score_thresh  : float -- minimum FCOS detection score.
     det_nms_iou       : float -- NMS IoU threshold for FCOS detections.

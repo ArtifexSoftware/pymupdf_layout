@@ -12,8 +12,8 @@ but this is deprecated and will be disabled at some point in the future.
 
 ## ViGraph in PyMuPDF 2.4
 
-Installing full PyMuPDF 2.4 automatically installs MuRuntime and MuOCR.
-ViGraph 0.2.4 runs on MuRuntime. Use `Page.get_layout()` for layout
+Installing full PyMuPDF 2.4 automatically installs MuInfer and MuOCR.
+ViGraph 0.2.4 runs on MuInfer. Use `Page.get_layout()` for layout
 analysis. With Layout enabled, PyMuPDF4LLM uses MuOCR on pages that
 need recognition. The 0.2.3 layout model remains available via
 `PYMUPDF_LAYOUT_VERSION=0.2.3` for compatibility and lacks this reader.
@@ -23,14 +23,14 @@ need recognition. The 0.2.3 layout model remains available via
 For a local review of the three PyMuPDF 2.4 PRs, follow the
 [review guide](REVIEW.md). Run `python -m wheel_tools.review` here
 with CPython 3.11 and the other two PRs checked out alongside Layout.
-This builds the public MuRuntime and MuOCR revisions and tests the
+This builds the public MuInfer and MuOCR revisions and tests the
 installed full wheel without a package release.
 
 The PyMuPDF build combines this checkout with PyMuPDF4LLM. Layout owns
 its Python adapters, three ViGraph MuPack files under
 `source/layout/resources/mupack` and three inference YAML files under
 `resources/onnx`. The latter keeps its historical name for compatibility.
-MuRuntime supplies the native library and Python loader. MuOCR supplies
+MuInfer supplies the native library and Python loader. MuOCR supplies
 the reader, detector and recognizer. Make the matching dependency wheels
 available to pip for the target platform. Building the full PyMuPDF wheel
 does not require either dependency's source tree, a Rust toolchain,

@@ -118,7 +118,7 @@ def run_case(fixture, method, cpu, threads, timeout):
     env = {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith("PYMUPDF_LAYOUT_") and k != "MURUNTIME_LIBRARY"
+        if not k.startswith("PYMUPDF_LAYOUT_") and k != "MUINFER_LIBRARY"
     }
     env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
     if threads:

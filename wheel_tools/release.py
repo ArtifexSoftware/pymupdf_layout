@@ -77,8 +77,8 @@ def check_wheel(path, standalone):
             raise ValueError("Wheel tag mismatch")
         meta = email.message_from_bytes(wheel.read(record[:-6] + "METADATA"))
         expected = {
-            "muocr==0.3.2",
-            "muruntime==0.1.0",
+            "muocr==0.3.3",
+            "muinfer==0.1.0",
             "numpy",
             "psutil",
             "tabulate",
@@ -210,8 +210,8 @@ def stage_wheels(args, out):
     supported = set(sys_tags())
     inputs = {}
     for path, pin, package, version in (
-        (args.runtime, args.runtime_sha256, "muruntime", "0.1.0"),
-        (args.muocr, args.muocr_sha256, "muocr", "0.3.2"),
+        (args.runtime, args.runtime_sha256, "muinfer", "0.1.0"),
+        (args.muocr, args.muocr_sha256, "muocr", "0.3.3"),
     ):
         name, number, _, tags = parse_wheel_filename(path.name)
         data = path.read_bytes()

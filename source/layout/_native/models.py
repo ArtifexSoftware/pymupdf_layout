@@ -28,7 +28,7 @@ def _resolve(version, backend, overrides):
             if not ocr.available(role):
                 raise RuntimeError(
                     f"Missing MuOCR support for {role}. "
-                    "Check the muocr and muruntime installations."
+                    "Check the muocr and muinfer installations."
                 )
     return MappingProxyType(dict.fromkeys(roles, "c"))
 

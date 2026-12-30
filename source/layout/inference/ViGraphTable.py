@@ -1,6 +1,6 @@
 """ViGraph table structure inference.
 
-MuRuntime provides the table session. The inference YAML supplies the
+MuInfer provides the table session. The inference YAML supplies the
 input dimensions, text granularity and edge settings. Coordinates use
 the rendered page scale, which defaults to one pixel per PDF point.
 

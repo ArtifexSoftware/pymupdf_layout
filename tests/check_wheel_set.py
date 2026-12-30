@@ -47,7 +47,7 @@ def probe(root, args, package, setup, *extra):
     exe = folder / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     env = {
         k: v for k, v in os.environ.items()
-        if not k.startswith(("PIP_", "PYMUPDF_", "MURUNTIME_", "PYTHON"))
+        if not k.startswith(("PIP_", "PYMUPDF_", "MUINFER_", "PYTHON"))
     }
     env.update(PYMUPDF_LAYOUT_THREADS="1", OPENBLAS_NUM_THREADS="1")
 
@@ -98,9 +98,9 @@ import pymupdf
 import pymupdf.layout as layout
 import pymupdf4llm
 import muocr
-import muruntime
+import muinfer
 
-assert version("muruntime") == "0.1.0" and version("muocr") == "0.3.2"
+assert version("muinfer") == "0.1.0" and version("muocr") == "0.3.3"
 optional = {"onnxruntime", "onnx", "cv2", "vigraph", "rapidocr", "rapidocr_onnxruntime"}
 if sys.argv[3:] == ["before-cleanup"]:
     print("Left after upgrade:", sorted(n for n in optional if find_spec(n)))
@@ -128,7 +128,7 @@ with layout.get_runtime().request() as model:
     result = ocr.full_ocr(rgb)
     reader = ocr._reader
     assert isinstance(reader, muocr.Reader)
-    assert reader._lib is model.session_s1.rust.lib is muruntime.library()
+    assert reader._lib is model.session_s1.rust.lib is muinfer.library()
     assert "12345" in str(result)
     assert ocr.full_ocr(rgb) == result and reader is ocr._reader
     assert ocr.lines(rgb[:, :, ::-1])[0].text == result[0][1]
@@ -159,10 +159,10 @@ import json
 from pathlib import Path
 import sys
 import muocr
-import muruntime
+import muinfer
 assert not any(find_spec(n) for n in ("pymupdf", "numpy", "onnxruntime", "cv2"))
 reader = muocr.Reader()
-assert reader._lib is muruntime.library()
+assert reader._lib is muinfer.library()
 image = Path(sys.argv[1]).read_bytes()
 lines = reader.lines(image, 1000, 400, format="RGB")
 assert json.loads(json.dumps([(l.box,l.text,l.rec_score) for l in lines if l.text.strip()])) == json.loads(Path(sys.argv[2]).read_bytes())
@@ -172,8 +172,8 @@ LITE = """
 from importlib.util import find_spec
 from importlib.metadata import requires
 import pymupdf
-assert not any(find_spec(n) for n in ("muruntime", "muocr", "pymupdf.layout", "pymupdf4llm"))
-assert not any("muocr" in r or "muruntime" in r or "onnxruntime" in r for r in requires("pymupdf_lite") or [])
+assert not any(find_spec(n) for n in ("muinfer", "muocr", "pymupdf.layout", "pymupdf4llm"))
+assert not any("muocr" in r or "muinfer" in r or "onnxruntime" in r for r in requires("pymupdf_lite") or [])
 with pymupdf.open() as doc:
     doc.new_page().insert_text((30, 50), "Lite 12345")
     with pymupdf.open("pdf", doc.tobytes()) as other:
@@ -192,7 +192,7 @@ def main():
     args.full, args.lite = args.full.resolve(), args.lite.resolve()
     args.deps = [p.resolve() for p in args.deps]
     core, = args.full.glob("pymupdf-*.whl")
-    runtime, = args.full.glob("muruntime-*.whl")
+    runtime, = args.full.glob("muinfer-*.whl")
     ocr, = args.full.glob("muocr-*.whl")
     lite, = args.lite.glob("pymupdf_lite-*.whl")
     assert not model_files([lite, runtime])
@@ -205,8 +205,8 @@ def main():
     if args.baseline:
         assert model_files([core, ocr]) == model_files(args.baseline, baseline=True)
     with ZipFile(lite) as archive:
-        assert not any(n.startswith(("pymupdf/layout/", "muocr/", "muruntime/"))
-                       or "muruntime" in Path(n).name for n in archive.namelist())
+        assert not any(n.startswith(("pymupdf/layout/", "muocr/", "muinfer/"))
+                       or "muinfer" in Path(n).name for n in archive.namelist())
     with TemporaryDirectory() as work:
         root = Path(work)
         image, expected = root / "image.rgb", root / "result.json"
