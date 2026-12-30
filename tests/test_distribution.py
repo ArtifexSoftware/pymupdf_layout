@@ -16,7 +16,10 @@ class Distribution(unittest.TestCase):
     def test_packaged_adapters(self):
         root = Path(__file__).resolve().parents[1]
         paths = {name for _, name in bundle.distribution_files(root)}
-        self.assertTrue({bundle.PREFIX + n for n in bundle.RUNTIME_MODULES} <= paths)
+        for name in ("__init__.py", "runtime.py", "inference/ViGraph.py", "_native/bridge.py"):
+            self.assertIn(bundle.PREFIX + name, paths)
+        for key in bundle.PACKS:
+            self.assertIn(bundle.PREFIX + "_native/" + key + ".mupack", paths)
         self.assertNotIn(bundle.PREFIX + bundle.RESEARCH_MODULE, paths)
 
     def test_missing_or_modified_packs(self):

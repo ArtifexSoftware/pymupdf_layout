@@ -10,9 +10,9 @@ To install pymupdf please do `pip install pymupdf`.
 Currently the command `pip install pymupdf_layout` will also install pymupdf,
 but this is deprecated and will be disabled at some point in the future.
 
-## ViGraph in PyMuPDF 2.4
+## ViGraph in PyMuPDF
 
-Installing full PyMuPDF 2.4 automatically installs MuInfer and MuOCR.
+Installing full PyMuPDF automatically installs MuInfer and MuOCR.
 ViGraph 0.2.4 runs on MuInfer. Use `Page.get_layout()` for layout
 analysis. With Layout enabled, PyMuPDF4LLM uses MuOCR on pages that
 need recognition. The 0.2.3 layout model remains available via
@@ -29,7 +29,7 @@ installed full wheel without a package release.
 The PyMuPDF build combines this checkout with PyMuPDF4LLM. Layout owns
 its Python adapters, three ViGraph MuPack files under
 `source/layout/resources/mupack` and three inference YAML files under
-`resources/onnx`. The latter keeps its historical name for compatibility.
+`source/layout/resources/config`.
 MuInfer supplies the native library and Python loader. MuOCR supplies
 the reader, detector and recognizer. Make the matching dependency wheels
 available to pip for the target platform. Building the full PyMuPDF wheel
@@ -38,7 +38,7 @@ ONNX Runtime or OpenCV.
 
 Run `python -m pytest tests/test_model_resources.py tests/test_distribution.py`
 to check the checkout. Run all tests against an installed full build.
-Aptest accepts the dependency wheels and their approved SHA-256 digests.
+The release tool checks both dependency wheels against their SHA-256 digests.
 For a direct source build with CPython 3.11, install the requirements in
 `wheel_tools/release-requirements.txt` and see `python -m wheel_tools.release --help`.
 Run `python tests/check_wheel_set.py --help` for the full, Lite, standalone
