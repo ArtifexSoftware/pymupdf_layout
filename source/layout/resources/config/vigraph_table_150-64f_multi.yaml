@@ -1,0 +1,17 @@
+model:
+  backbone:
+    in_ch: 1
+  stage2:
+    geo_feat:
+      edge_use_between: false
+data:
+  image_size:
+  - 150
+  - 150
+  vertical_gap: 0.3
+  table:
+    node_granularity: word
+    candidate_mode: union
+    k_side: 5
+    band_thr: 0.5
+    max_nodes: 1000

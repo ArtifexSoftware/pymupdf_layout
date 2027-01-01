@@ -1,26 +1,33 @@
-from . import DocumentLayoutAnalyzer
-from . import onnx
-from . import pymupdf_util
-from .pymupdf_util_base import InvisibleText
-
-from pymupdf.layout._build import git_sha
-from pymupdf.layout._build import platform_python_implementation
-from pymupdf.layout._build import version
-from pymupdf.layout._build import version_tuple
-
+"""PyMuPDF layout provider backed by ViGraph."""
 import pymupdf
+from . import DocumentLayoutAnalyzer
+from .DocumentLayoutAnalyzer import InvisibleText, get_runtime, ocr_page, prepare_ocr
+from ._build import git_sha, platform_python_implementation, version, version_tuple
 
 
 def activate():
-    """Create a layout analyzer function using an ONNX model."""
-    if callable(pymupdf._get_layout):
-        return  # already activated
-    MODEL = DocumentLayoutAnalyzer.get_model()
+    if not callable(pymupdf._get_layout):
+        pymupdf._get_layout = DocumentLayoutAnalyzer.predict
 
-    def _get_layout(*args, **kwargs):
-        return MODEL.predict(*args, **kwargs)
 
-    pymupdf._get_layout = _get_layout
+def page_table_data(page):
+    """Return the recognized tables in reading order from the raw page layout."""
+    groups = page.layout_information
+    if groups is None or any(not isinstance(group, dict) for group in groups):
+        page.get_layout(return_raw=True)
+        groups = page.layout_information
+    return [group["table_output"] for group in groups or () if "table_output" in group]
+
+
+def page_table_outputs(page):
+    """Compatibility API returning the original six-value tuples."""
+    return [item.as_tuple() if hasattr(item, "as_tuple") else item
+            for item in page_table_data(page)]
 
 
 activate()
+
+
+def default_ocr():
+    """Offer the in-process reader only for a deployment with bundled OCR."""
+    return ocr_page if get_runtime().version == "0.2.4" else None

@@ -2,7 +2,7 @@ import numpy as np
 
 import pymupdf
 import pymupdf.layout
-from pymupdf.layout import pymupdf_util
+from pymupdf.layout import DocumentLayoutAnalyzer
 from pymupdf.layout import pymupdf_util_watermark
 
 
@@ -98,15 +98,16 @@ def _make_page(watermark=None, extra=None, rotation=0):
 
 
 def _input(page, **options):
-    return pymupdf_util.create_input_data_from_page(page, options=dict(feature_set_name='', **options))
+    view, data = DocumentLayoutAnalyzer.prepare(page, **options)
+    return {**data, "lines": view.lines}
 
 
 def _text(data_dict):
-    return data_dict['stext_page'].extractDICT()
+    return data_dict['lines']
 
 
 def _same_input(data_dict, expected):
-    return (data_dict['bboxes'] == expected['bboxes']
+    return (np.array_equal(data_dict['bboxes'], expected['bboxes'])
             and _text(data_dict) == _text(expected)
             and np.array_equal(data_dict['image'], expected['image']))
 
@@ -207,3 +208,30 @@ def test_watermark_layout():
     print(f'{clean.layout_information=}')
     print(f'{marked.layout_information=}')
     assert marked.layout_information == clean.layout_information
+    for page in (clean, marked):
+        page.get_layout(return_raw=True)
+    tables = pymupdf.layout.page_table_outputs(clean)
+    assert tables
+    assert tables == pymupdf.layout.page_table_outputs(marked)
+
+
+def test_ocr_gate_reuses_clean_page(monkeypatch):
+    model = DocumentLayoutAnalyzer.get_model()
+    original = model.run_stage1
+    calls = []
+
+    def run(image):
+        calls.append(image.shape)
+        return original(image)
+
+    monkeypatch.setattr(model, "run_stage1", run)
+    document = _make_page("diagonal", rotation=90)
+    page = document[0]
+    contents = page.read_contents()
+    needs_ocr, prepared = pymupdf.layout.prepare_ocr(page)
+    assert not needs_ocr
+    page.get_layout(return_raw=True, prepared_layout=prepared)
+    assert len(calls) == 1
+    assert pymupdf.layout.page_table_outputs(page)
+    assert page.rotation == 90
+    assert page.read_contents() == contents

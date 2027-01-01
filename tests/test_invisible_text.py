@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pymupdf
 import pytest
-from pymupdf.layout import InvisibleText
-from pymupdf.layout.pymupdf_util import create_input_data_from_page
+from pymupdf.layout import InvisibleText, prepare_ocr
+from pymupdf.layout.DocumentLayoutAnalyzer import _PageInput, prepare
 
 
 def test_keep_customer_slide():
@@ -32,9 +32,11 @@ def test_ignore_mixed_line(invisible):
         page.insert_text((50, 70), 'Visible', fontsize=16)
         x = 50 + pymupdf.get_text_length('Visible', fontsize=16)
         page.insert_text((x + 0.5, 70), 'Secret', fontsize=16, **invisible)
-        keep = create_input_data_from_page(page, {'invisible_text': 'KEEP'})
-        ignore = create_input_data_from_page(page, {'invisible_text': 'IGNORE'})
-        assert keep['text'] == ['Visible Secret']
+        kept, keep = prepare(page, invisible_text="KEEP")
+        filtered, ignore = prepare(page, invisible_text="IGNORE")
+        assert "".join(keep["text"]).replace(" ", "") == "VisibleSecret"
+        assert "Secret" in "".join(w[4] for w in kept.get_text("words"))
+        assert [w[4] for w in filtered.get_text("words")] == ["Visible"]
         assert ignore['text'] == ['Visible']
         assert ignore['bboxes'][0][2] <= x + 0.5
 
@@ -44,32 +46,54 @@ def test_invisible_only_page():
         page = doc.new_page()
         page.insert_text((50, 70), 'Searchable layer', render_mode=3)
         for mode in InvisibleText:
-            data = create_input_data_from_page(page, {'invisible_text': mode})
+            _, data = prepare(page, invisible_text=mode)
             assert data['text'] == ([] if mode == InvisibleText.IGNORE else ['Searchable layer'])
         with pytest.raises(ValueError, match='invisible'):
             page.get_layout(invisible_text='invisible-typo')
 
 
 def test_overlaid_text_and_mixed_line_bounds():
-    # Use structured lines to control the exact overlap and nesting.
-    from pymupdf.layout.pymupdf_util_base import text_extract
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((40, 60), "Visible")
+        page.insert_text((40, 60), "Overlay", render_mode=3)
+        page.insert_text((40, 90), "Right", rotate=90)
+        for mode in InvisibleText:
+            view = _PageInput(page, False, mode)
+            lines = [line for block in view.lines["blocks"] for line in block["lines"]]
+            values = [span["text"] for line in lines for span in line["spans"]]
+            assert "Visible" in values and "Right" in values
+            assert ("Overlay" in values) == (mode == InvisibleText.KEEP)
+            assert ("Overlay" in [w[4] for w in view.get_text("words")]) == (mode == InvisibleText.KEEP)
 
-    box = [10, 10, 100, 20]
 
-    def span(text, bounds, alpha=255):
-        return dict(text=text, bbox=bounds, alpha=alpha)
+def test_ocr_preparation_respects_mixed_line_bounds():
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((50, 70), "Left Right ", fontsize=16)
+        edge = 50 + pymupdf.get_text_length("Left Right ", fontsize=16)
+        page.insert_text((edge, 70), "Hidden", fontsize=16, render_mode=3)
 
-    left = span('Left', [10, 10, 25, 20])
-    right = span('Right', [40, 10, 57, 20])
-    hidden = span('Hidden', [58, 10, 100, 20], alpha=0)
-    mixed = dict(bbox=box, spans=[left, right, hidden])
-    overlay = dict(bbox=box, spans=[span('Overlay', box, alpha=0)])
-    blocks = [dict(type=2, blocks=[dict(type=0, lines=[mixed, overlay, overlay])])]
+        for policy in ("KEEP", InvisibleText.IGNORE, "KEEP_UNLESS_VISIBLE_TEXT_EXISTS"):
+            needed, prepared = prepare_ocr(page, invisible_text=policy)
+            assert not needed
+            source, view, data = prepared
+            assert source is page
+            expected = ["Left", "Right"]
+            if policy == InvisibleText.KEEP:
+                expected.append("Hidden")
+                assert data["bboxes"][0][2] > edge
+            else:
+                assert data["bboxes"][0][2] == pytest.approx(edge, abs=0.01)
+            assert [line.split() for line in data["text"]] == [expected]
+            assert [word[4] for word in view.get_text("words")] == expected
 
-    def extract(mode):
-        data = dict(bboxes=[], text=[])
-        text_extract(data, [], 200, 100, blocks, mode)
-        return data
 
-    assert extract(InvisibleText.KEEP)['text'] == ['Left Right Hidden', 'Overlay']
-    assert extract(InvisibleText.IGNORE) == dict(bboxes=[[10, 10, 57, 20]], text=['Left Right'])
+def test_prepared_layout_respects_visibility_policy():
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((40, 60), "Visible")
+        page.insert_text((40, 90), "Overlay", render_mode=3)
+        view, data = prepare(page, invisible_text="KEEP")
+        with pytest.raises(ValueError, match="invisible"):
+            page.get_layout(prepared_layout=(page, view, data), invisible_text="IGNORE")

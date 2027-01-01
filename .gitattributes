@@ -1,0 +1,2 @@
+*.mupack binary
+source/layout/resources/config/*.yaml text eol=lf

@@ -3,58 +3,45 @@ name: test push
 on:
   pull_request:
     branches: [main]
-
   workflow_dispatch:
-    inputs:
-      args:
-        default: ''
-        description: 'Arguments to be passed to scripts/test_push.py.'
+
+permissions:
+  contents: read
 
 jobs:
-
   test:
     name: Test
     runs-on: ${{ matrix.os }}
     strategy:
-      matrix:
-        os: [
-                ubuntu-latest,
-                windows-2022,
-                macos-14,
-                macos-15-intel,
-                ]
-
-      # Avoid cancelling of all runs after a single failure.
       fail-fast: false
-
+      matrix:
+        os: [ubuntu-latest, windows-2022, macos-15, macos-15-intel]
+    timeout-minutes: 60
     steps:
-
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # We get swig-related problems with python3.13 on macos.
-          python-version: 3.12
-
-      - name: test
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Get Aptest
+        run: git clone --depth 1 https://github.com/ArtifexSoftware/aptest.git
+      - name: Install Rust for MuInfer
+        run: rustup toolchain install 1.100.1 --profile minimal
+      # Only this PR needs the unmerged companion branches.
+      - name: Build and test with Aptest
+        shell: bash
         env:
-          ARTIFEX_SOFTWARE_SSH_KEY: ${{secrets.ARTIFEX_SOFTWARE_SSH_KEY}}
-        shell: python
+          PYMUPDF_SOURCE: ${{ github.event.pull_request.number == 16 && 'git:-b feature/vigraph-24 https://github.com/pymupdf/PyMuPDF.git' || 'git:' }}
+          FOURLLM_SOURCE: ${{ github.event.pull_request.number == 16 && 'git:-b feature/vigraph-24' || 'git:' }}
+          RUSTUP_TOOLCHAIN: 1.100.1
+          PYMUPDF_SETUP_MUPDF_BUILD: git:--branch master
         run: |
-            import os
-            import subprocess
-            import sys
-            
-            # We install and import pipcl so we can easily clone Aptest with
-            # ARTIFEX_SOFTWARE_SSH_KEY.
-            #
-            subprocess.run(f'{sys.executable} -m pip install pipcl', shell=1, check=1)
-            import pipcl
-            pipcl.git_get(
-                    'aptest',
-                    remote='git@github.com:ArtifexSoftware/aptest.git',
-                    branch='main',
-                    key=os.environ['ARTIFEX_SOFTWARE_SSH_KEY'],
-                    )
-            
-            # Run Aptest.
-            subprocess.run(f'{sys.executable} aptest/aptest.py -m=git: -p=git: --layout=. --4llm=git: build test -t layout', shell=1, check=1)
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export MACOSX_DEPLOYMENT_TARGET=11.0
+            export _PYTHON_HOST_PLATFORM="macosx-11.0-$(uname -m)"
+          fi
+          python aptest/aptest.py \
+            -p "$PYMUPDF_SOURCE" \
+            --layout . --4llm "$FOURLLM_SOURCE" \
+            --muinfer git: --muocr git: build test -t layout
