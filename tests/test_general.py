@@ -1,9 +1,9 @@
 import difflib
 import glob
 import os
+from pathlib import Path
 import sys
 import textwrap
-import subprocess
 import time
 
 import pipcl
@@ -146,7 +146,13 @@ def test_activate_output():
     with pymupdf.open(pdf_path) as doc:
         explicit = pymupdf4llm.to_markdown(doc, use_ocr=False)
     assert explicit == implicit
-    assert 'Corporate Headquarters' in explicit
+
+    version = pymupdf.layout.get_runtime().version
+    expected = Path(__file__).with_name(f"test_activate_{version}.md")
+    # Ignore trailing spaces in the checked-in fixture, preserve line breaks.
+    assert [line.rstrip() for line in explicit.rstrip().splitlines()] == expected.read_text(
+        encoding="utf-8"
+    ).splitlines()
 
 
 def test_show_build_info():

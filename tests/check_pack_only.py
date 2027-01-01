@@ -1,11 +1,10 @@
 """Exercise pack-only public runtime settings on an installed 2.4 wheel."""
 
 import sys
-from functools import partial
 
-from pymupdf.layout import _build, common_util
+from pymupdf.layout import _build
 from pymupdf.layout._native import model_pack, models
-from pymupdf.layout._native.cpu_library import BUILD
+from pymupdf.layout._native.native import BUILD
 from pymupdf.layout._native.model_pack import sha
 from pymupdf.layout.inference.ViGraph import CONFIG_DIR, ViGraph
 from pymupdf.layout.inference.ViGraphTable import ViGraphTable
@@ -19,16 +18,7 @@ def check():
     assert not hasattr(models, "ort_factory")
     assert not list(CONFIG_DIR.parents[1].rglob("*.onnx"))
     assert len(list(CONFIG_DIR.glob("*.yaml"))) == 3
-    for action in (
-        lambda: common_util.session_options(1),
-        lambda: models.load_ocr(None, None),
-    ):
-        try:
-            action()
-        except RuntimeError as error:
-            assert "MuPack" in str(error)
-        else:
-            raise AssertionError("An ONNX session was allowed in a release build")
+    assert not hasattr(models, "load_ocr")
     for path in BUILD.glob("*.mupack"):
         assert path.read_bytes().startswith(b"MUPACK\x01\0")
     runtime = Runtime(threads=1)
@@ -50,23 +40,18 @@ def check():
             runtime.reload(path, sha256=sha(path.read_bytes()), small=name == "small", sgc=name == "sgc")
         with runtime.request() as model:
             assert model.base_sha256 == digest
-        for action in (
-            partial(runtime.select, version, backend="ort"),
-            partial(runtime.select, version, models={"stage1": ("missing.onnx", "0" * 64)}),
-            partial(runtime.select, version, backends={"stage1": "ort"}),
-            partial(runtime.reload_onnx, {"table": ("missing.onnx", "0" * 64)}),
-        ):
-            try:
-                action()
-            except ValueError as error:
-                assert "MuPack" in str(error)
-            else:
-                raise AssertionError("An ORT override was accepted")
+        try:
+            runtime.reload(BUILD / "default.mupack", sha256="0" * 64)
+        except ValueError as error:
+            assert "SHA-256" in str(error)
+        else:
+            raise AssertionError("A pack with an incorrect digest was accepted")
+        assert runtime.base_sha256 == digest
         assert runtime.version == version
-        assert set(runtime.backends.values()) == {"c"}
+        assert set(runtime.backends.values()) == {"rust"}
     assert "pymupdf.layout._native._research" not in sys.modules
     assert not set(sys.modules).intersection({"onnxruntime", "vigraph", "cv2"})
-    print("Verified MuPack reloads, model identity and rejected ORT overrides")
+    print("Verified MuPack reloads, model identity and rejection of unapproved weights")
 
 
 if __name__ == "__main__":

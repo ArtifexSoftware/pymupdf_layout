@@ -278,5 +278,7 @@ def ocr_page(page, dpi=150, language=None, keep_ocr_text=False):
     from pymupdf4llm.ocr.exec_ocr_interface import exec_ocr_full
 
     with _request() as model:
+        if model.ocr_func is None:
+            raise RuntimeError("Built-in MuOCR requires ViGraph 0.2.4")
         return exec_ocr_full(page, model.ocr_func.full_ocr, dpi=dpi,
                              language=language, keep_ocr_text=keep_ocr_text)

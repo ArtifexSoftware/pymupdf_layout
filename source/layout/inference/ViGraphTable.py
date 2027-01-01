@@ -145,10 +145,7 @@ class ViGraphTable(TableGraph):
 
     def _render_crop(self, page, box):
         """Return the rendered crop in BGR or single-channel grayscale."""
-        try:
-            import pymupdf
-        except ImportError:
-            import fitz as pymupdf
+        import pymupdf
         s = self.render_scale
         x1, y1, x2, y2 = box
         pix = page.get_pixmap(matrix=pymupdf.Matrix(s, s),

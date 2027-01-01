@@ -1,1 +1,1 @@
-"""Build and verify the full PyMuPDF distribution with Layout."""
+"""Collect Layout files for the PyMuPDF wheel."""

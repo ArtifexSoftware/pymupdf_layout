@@ -30,7 +30,7 @@ def encode(obj):
 
 # Reviewed YAML projections for the original medium, small and table packs.
 # Map exact files only. Reusing the pack IDs preserves the Rust plan ABI and
-# customer correction identities without exposing the training configuration.
+# model identities without exposing the training configuration.
 _INFERENCE_CONFIGS = {
     "b764f88a5f414e96e5d11ff47485b38b0d70f757470994a49c428af228848e90":
         "5779b0fe8a9386c42a9705dc75a30d407e2cb64743347b163525e84828f882e0",
@@ -106,14 +106,11 @@ class ModelPack:
             or not all(
                 isinstance(s, dict)
                 and isinstance(s.get("name"), str)
-                and s["name"].startswith(
-                    spec["role"] + "_" if spec.get("role") in OCR_ROLES
-                    else ("vigraph_", _LEGACY_NAME + "_")
-                )
+                and s["name"].startswith(("vigraph_", _LEGACY_NAME + "_"))
                 and Path(s["name"]).stem == s["name"]
                 and isinstance(s.get("sha256"), str)
                 and len(s["sha256"]) == 64
-                for s, spec in zip(sources, contract["models"], strict=True)
+                for s in sources
             )
             or len({s["name"] for s in sources}) != len(sources)
         ):
@@ -122,7 +119,7 @@ class ModelPack:
 
     @property
     def manifest(self):
-        # A caller editing descriptors must not change the shapes passed into C.
+        # A caller editing descriptors must not change the shapes passed to MuInfer.
         return json.loads(self._manifest)
 
     @property
@@ -139,6 +136,6 @@ class ModelPack:
                 if key.startswith(_LEGACY_NAME + "."):
                     metadata["vigraph." + key.removeprefix(_LEGACY_NAME + ".")] = metadata.pop(key)
             specs[role] = dict(
-                id=(ROLES + OCR_ROLES).index(role), sha256=source["sha256"], **spec
+                id=ROLES.index(role), sha256=source["sha256"], **spec
             )
         return specs

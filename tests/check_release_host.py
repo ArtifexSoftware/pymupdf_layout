@@ -1,4 +1,4 @@
-"""Exercise the public 4LLM API from an installed ORT, direct C or Rust wheel."""
+"""Exercise the public 4LLM API with MuInfer."""
 
 import argparse
 import hashlib
@@ -21,7 +21,7 @@ def scan(pdf):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("fixture", type=Path)
-    p.add_argument("engine", choices=("ort", "c", "rust"))
+    p.add_argument("engine", choices=("rust",))
     p.add_argument("version", choices=("0.2.3", "0.2.4"))
     args = p.parse_args()
     import pymupdf
@@ -32,25 +32,15 @@ def main():
     runtime = adapter.get_runtime()
     if runtime.version != args.version:
         raise ValueError(f"Unexpected model {runtime.version}")
-    native = args.engine != "ort"
-    for role in ("stage1", "stage2", "table", "ocr_det", "ocr_rec"):
-        if role.startswith("ocr") and args.version == "0.2.3":
-            continue
-        if runtime.backends[role] != ("c" if native else "ort"):
-            raise ValueError(f"Unexpected backend for {role}")
-    model = adapter.get_model()
-    if native and bool(model.ops.rust) != (args.engine == "rust"):
-        raise ValueError("Wrong page implementation")
-    if native:
-        import muinfer
-        BUILD = Path(muinfer.__file__).parent
+    import muinfer
 
-        expected = "muinfer" if args.engine == "rust" else "engine"
-        libraries = [
-            f for f in BUILD.iterdir() if f.suffix in (".dll", ".so", ".dylib")
-        ]
-        if not any(expected in library.name for library in libraries):
-            raise ValueError(f"Missing {args.engine} in bundle")
+    roles = {"stage1", "stage2", "table"}
+    if args.version == "0.2.4":
+        roles.update(("ocr_det", "ocr_rec"))
+    if runtime.backends != dict.fromkeys(roles, "rust"):
+        raise ValueError(f"Unexpected MuInfer deployment: {runtime.backends}")
+    if adapter.get_model().ops.library is not muinfer.library():
+        raise ValueError("Unexpected page implementation")
 
     def unexpected(*args, **kwargs):
         raise AssertionError("4LLM invoked geometric table detection")
@@ -110,7 +100,7 @@ def main():
             outputs["batch_scans"] = len(results)
 
     used = sorted({"vigraph", "cv2", "rapidocr", "onnxruntime"} & sys.modules.keys())
-    if native and used:
+    if used:
         raise ValueError(f"Unexpected optional imports: {used}")
     print(
         json.dumps(

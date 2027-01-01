@@ -18,17 +18,19 @@ def check():
 
     sys.addaudithook(guard)
     import pymupdf
-    from pymupdf.layout._native.cpu_library import BUILD
+    from pymupdf.layout._native.native import BUILD
     from pymupdf.layout.runtime import Runtime
 
     assert not any(blocked(p) for p in BUILD.iterdir())
     result = {}
     for version in ("0.2.3", "0.2.4"):
-        with Runtime(4, version=version, backend="c").request() as model:
-            assert model.ops.rust and model.ops.threads == 4
-            assert model.session_s1.rust.builtin_stage1
-            assert model.session_s2.rust.builtin_stage2
-            assert model.table_model.session.rust.builtin_table
+        with Runtime(4, version=version).request() as model:
+            assert model.ops.threads == 4
+            sessions = model.session_s1, model.session_s2, model.table_model.session
+            assert [s.rust.plan for s in sessions] == (
+                [0, 1, 2] if version == "0.2.3" else [3, 4, 2]
+            )
+            assert all(s.rust.lib is model.ops.library for s in sessions)
             assert model.table_model.ops is model.ops
             with pymupdf.open(sys.argv[1]) as doc:
                 groups = model.predict(doc[0], return_groups=True, use_ocr=False)
@@ -46,9 +48,6 @@ def check():
                     )
                     data = model.create_data(page, use_ocr="always")
                     assert data["from_ocr"] and "12345" in " ".join(data["text"])
-                    assert all(
-                        s.session.rust.builtin_ocr for s in model.ocr_func.sessions()
-                    )
                     import muocr
                     assert isinstance(model.ocr_func._reader, muocr.Reader)
                     assert model.ocr_func._reader._lib is model.session_s1.rust.lib

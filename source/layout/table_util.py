@@ -57,10 +57,7 @@ def page_text_nodes(page, granularity: str = 'line', *, with_directions=False):
     are dropped.  The page rotation must already be removed by the caller.
 
     Training (dataset) and inference both use this function."""
-    try:
-        import pymupdf
-    except ImportError:             # older package name
-        import fitz as pymupdf
+    import pymupdf
     raw = []
     rotated = getattr(page, 'directions', {}) if with_directions else {}
     if granularity == 'word':

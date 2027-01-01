@@ -1,63 +1,20 @@
-"""ctypes bridge for compatible ViGraph model packs. No ORT imports here."""
+"""Run ViGraph's MuPack graphs through MuInfer."""
 
 import ctypes as ct
 from functools import cache
+from pathlib import Path
 from types import SimpleNamespace
-import weakref
 
 import numpy as np
-from .bridge import RustSession, Tensor, selected
-from .cpu_library import BUILD, engine
-from .bridge import builtin_abi, page_library
+from .bridge import RustSession, Tensor, builtin_abi, page_library
 from .model_pack import ModelPack
 
 
-@cache
-def _direct():
-    LIB = engine()
-    LIB.vg_create.argtypes = [ct.c_int, ct.c_void_p, ct.c_size_t, ct.c_int]
-    LIB.vg_create.restype = ct.c_void_p
-    LIB.vg_model_abi.argtypes = []
-    LIB.vg_model_abi.restype = ct.c_char_p
-    LIB.vg_create_checked.argtypes = [ct.c_char_p, *LIB.vg_create.argtypes]
-    LIB.vg_create_checked.restype = ct.c_void_p
-    LIB.vg_destroy.argtypes = [ct.c_void_p]
-    LIB.vg_destroy.restype = None
-    LIB.vg_run.argtypes = [ct.c_void_p, ct.POINTER(Tensor), ct.POINTER(Tensor)]
-    LIB.vg_run.restype = ct.c_int
-    LIB.vg_run_into.argtypes = [*LIB.vg_run.argtypes, ct.POINTER(Tensor)]
-    LIB.vg_run_into.restype = ct.c_int
-    LIB.vg_stage1_mode.argtypes = [ct.c_void_p, ct.c_int]
-    LIB.vg_stage1_mode.restype = None
-    LIB.vg_stage2_mode.argtypes = [ct.c_void_p, ct.c_int]
-    LIB.vg_stage2_mode.restype = None
-    LIB.vg_table_mode.argtypes = [ct.c_void_p, ct.c_int]
-    LIB.vg_table_mode.restype = None
-    return LIB
-
-
-def __getattr__(name):
-    if name == "LIB":
-        return _direct()
-    raise AttributeError(name)
-
-
-def _abi(role, plan, symbol):
-    rust = page_library()
-    if rust is not None:
-        return builtin_abi(rust, role, plan)
-    fn = getattr(_direct(), symbol, None)
-    if fn is None:
-        raise RuntimeError(f"The legacy C engine has no {role} plan {plan}")
-    fn.argtypes = []
-    fn.restype = ct.c_char_p
-    return fn().decode("ascii")
-
-
+BUILD = Path(__file__).resolve().parent
 TABLE_MODES = {"original": 0, "fused": 1, "winograd": 2, "stream": 3}
 
 
-ABI = _abi("stage1", 0, "vg_model_abi")
+ABI = builtin_abi(page_library(), "stage1", 0)
 if not (BUILD / "default.mupack").is_file():
     raise RuntimeError("Missing ViGraph model pack default.mupack")
 DEFAULT = ModelPack(
@@ -73,7 +30,7 @@ def small_stage1():
         raise RuntimeError("Missing ViGraph 0.2.4 Stage 1 model pack small.mupack")
     return ModelPack(
         BUILD / "small.mupack",
-        _abi("stage1", 3, "vg_small_abi"),
+        builtin_abi(page_library(), "stage1", 3),
         "5a81a296bcd5170514c4615b90abee54b3ff7f6aac565a5f0d44796572dd9639",
     )
 
@@ -84,7 +41,7 @@ def small_stage2():
         raise RuntimeError("Missing ViGraph 0.2.4 Stage 2 model pack sgc.mupack")
     return ModelPack(
         BUILD / "sgc.mupack",
-        _abi("stage2", 4, "vg_sgc_abi"),
+        builtin_abi(page_library(), "stage2", 4),
         "6270236686d3d16b702df72ea68e34c37cec83e7a1430a5a687a36b68c69a55a",
     )
 
@@ -124,32 +81,9 @@ class Session:
         self.names = spec["outputs"]
         self.fast = self.tag == "stage1" and optimized
         self.shapes = None
-        self.rust = None
-        if (
-            table_mode == "stream"
-            and page_library() is None
-            and not hasattr(_direct(), "vg_table_streaming")
-        ):
-            table_mode = "winograd"
-        if selected():
-            plan = spec["id"] + (3 if pack.abi != ABI else 0)
-            mode = (int(self.fast), int(gnn), TABLE_MODES[table_mode])[spec["id"]]
-            self.rust = RustSession(plan, pack, threads, mode)
-            return
-        LIB = self._engine = _direct()
-        self.ctx = LIB.vg_create_checked(
-            pack.abi.encode("ascii"),
-            spec["id"],
-            pack._weights.ctypes.data,
-            pack._weights.nbytes,
-            threads,
-        )
-        if not self.ctx:
-            raise RuntimeError("Invalid engine or weights")
-        weakref.finalize(self, LIB.vg_destroy, self.ctx)
-        LIB.vg_stage1_mode(self.ctx, int(self.fast))
-        LIB.vg_stage2_mode(self.ctx, int(gnn))
-        LIB.vg_table_mode(self.ctx, TABLE_MODES[table_mode])
+        plan = spec["id"] + (3 if pack.abi != ABI else 0)
+        mode = (int(self.fast), int(gnn), TABLE_MODES[table_mode])[spec["id"]]
+        self.rust = RustSession(plan, pack, threads, mode)
 
     def get_inputs(self):
         return self.inputs
@@ -215,12 +149,7 @@ class Session:
                 a = values[key] = np.empty(shape, np.float32)
                 slot.ptr = a.ctypes.data_as(ct.POINTER(ct.c_float))
                 slot.n = a.size
-        if self.rust is None:
-            status = self._engine.vg_run_into(self.ctx, args, result, dst)
-            if status:
-                raise RuntimeError(f"{self.tag} failed at original node {status - 1}")
-        else:
-            self.rust.graph(self.tag, args, result, dst)
+        self.rust.graph(self.tag, args, result, dst)
         if dst is not None:
             return [values[k] for k in names or self.names]
         try:
@@ -235,6 +164,5 @@ class Session:
                 )
                 values[key] = a.reshape(tuple(t.dims[: t.rank])).copy()
         finally:
-            if self.rust is not None:
-                self.rust.release()
+            self.rust.release()
         return [values[k] for k in names or self.names]

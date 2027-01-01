@@ -20,7 +20,10 @@ class Distribution(unittest.TestCase):
             self.assertIn(bundle.PREFIX + name, paths)
         for key in bundle.PACKS:
             self.assertIn(bundle.PREFIX + "_native/" + key + ".mupack", paths)
-        self.assertNotIn(bundle.PREFIX + bundle.RESEARCH_MODULE, paths)
+        for excluded in (bundle.RESEARCH_MODULE, "_native/cpu_library.py",
+                         "_native/local_correction.py", "_native/ocr.py",
+                         "_ocr.py", "_ocr_pixels.py"):
+            self.assertNotIn(bundle.PREFIX + excluded, paths)
 
     def test_missing_or_modified_packs(self):
         with TemporaryDirectory() as tmp:

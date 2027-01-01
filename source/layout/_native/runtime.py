@@ -13,8 +13,6 @@ import numpy as np
 
 from ..inference.hooks import HookRegistry
 from ..common_util import layout_threads
-from .local_correction import Correction
-from .model_pack import OCR_ROLES, ROLES
 from .models import Deployment
 
 DEFAULT_VERSION = "0.2.4"
@@ -78,7 +76,6 @@ class OCR:
 class Route:
     ocr: OCR | None = None
     stages: tuple[Stage, ...] = ()
-    correction: Correction | None = None
 
     def bind(self, template):
         # Sessions share caches across tenants within one serial worker. Mutable
@@ -88,9 +85,6 @@ class Route:
         model._hooks = HookRegistry()
         if self.ocr is not None:
             model.hook("pre_create_data", self.ocr.prepare, priority=-1000)
-        if self.correction is not None:
-            hook = self.correction.bind(model)
-            model.hook("post_model", model._logits_hook_adapter(hook), priority=-1000)
         for step in self.stages:
             step.register(model)
         return model
@@ -102,25 +96,9 @@ class Runtime:
     @classmethod
     def from_environment(cls):
         version = os.environ.get("PYMUPDF_LAYOUT_VERSION", DEFAULT_VERSION).strip()
-        backend = os.environ.get("PYMUPDF_LAYOUT_BACKEND", "c").strip().lower()
-        overrides = {}
-        for role in (*ROLES, *OCR_ROLES):
-            key = f"PYMUPDF_LAYOUT_BACKEND_{role.upper()}"
-            if key in os.environ:
-                overrides[role] = os.environ[key].strip().lower()
-        return cls(
-            layout_threads(), version=version, backend=backend, backends=overrides
-        )
+        return cls(layout_threads(), version=version)
 
-    def __init__(
-        self,
-        threads=1,
-        *,
-        version=DEFAULT_VERSION,
-        backend=None,
-        backends=None,
-        pack=None,
-    ):
+    def __init__(self, threads=1, *, version=DEFAULT_VERSION, pack=None):
         if not 0 <= threads <= 1024:
             raise ValueError("Expected 0 to 1024 threads")
         self._threads = threads
@@ -128,8 +106,7 @@ class Runtime:
         self._state = Lock()
         self._serial = RLock()
         self._routes = {None: (Route(), None)}
-        self._backend = "c" if backend is None else backend
-        self._publish(Deployment(version, threads, self._backend, backends, pack))
+        self._publish(Deployment(version, threads, pack=pack))
 
     @property
     def pack(self):
@@ -156,8 +133,7 @@ class Runtime:
             return self._deployment.template.base_sha256
 
     def _publish(self, candidate):
-        # Writers are serialized. Bind all correction models and hooks before
-        # exposing any new session to readers.
+        # Bind every route before exposing a new session to readers.
         updated = {
             key: (route, route.bind(candidate.template))
             for key, (route, _) in self._routes.items()
@@ -165,19 +141,10 @@ class Runtime:
         with self._state:
             self._deployment, self._routes = candidate, updated
 
-    def select(self, version, *, backend=None, backends=None, models=None):
-        """Retain the engine across version switches unless explicitly replaced."""
-        if models:
-            raise ValueError("Use a compatible MuPack to replace ViGraph models")
+    def select(self, version):
+        """Load the requested ViGraph version and keep configured routes."""
         with self._writer:
-            if backend is None:
-                backend = self._backend
-            self._publish(Deployment(version, self._threads, backend, backends))
-            self._backend = backend
-
-    def reload_onnx(self, models):
-        """Reject legacy model replacements without changing the active pack."""
-        raise ValueError("This ViGraph distribution supports only MuPack reloads")
+            self._publish(Deployment(version, self._threads))
 
     def reload(self, path, *, sha256, small=False, sgc=False):
         """Set small=True for 0.2.4 Stage 1 or sgc=True for Stage 2."""
@@ -198,8 +165,6 @@ class Runtime:
                 Deployment(
                     cur.version,
                     self._threads,
-                    self._backend,
-                    cur.backends,
                     pack=cur.pack if small or sgc else pack,
                     small_pack=pack if small else cur.small_pack,
                     sgc_pack=pack if sgc else cur.sgc_pack,
@@ -207,7 +172,7 @@ class Runtime:
             )
 
     def configure(self, customer, **changes):
-        """Update only supplied fields. Pass correction=None to detach a ZIP."""
+        """Update the OCR callback or processing stages for one customer."""
         if not isinstance(customer, str) or not customer.strip():
             raise ValueError("Expected a customer ID")
         if "stages" in changes:

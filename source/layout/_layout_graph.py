@@ -1,4 +1,4 @@
-"""Session calls, input graphs and numeric layout decoding for both CPU backends."""
+"""Session calls, input graphs and numeric layout decoding for both ViGraph versions."""
 
 import numpy as np
 

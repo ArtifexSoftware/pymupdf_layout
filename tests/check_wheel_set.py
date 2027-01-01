@@ -65,7 +65,7 @@ def probe(root, args, package, setup, *extra):
         install("pymupdf-layout==2.3")
         run("-m", "pip", "--isolated", "check")
         run("-c", "import onnxruntime, pymupdf; assert pymupdf.__version__ == '2.3'")
-        install("--upgrade", "pymupdf-layout==2.4")
+        install("--upgrade", f"pymupdf-layout=={args.version}")
         # Also exercise the normal upgrade before removing leftover packages.
         run("-m", "pip", "--isolated", "check")
         run("-c", setup, *extra, "before-cleanup")
@@ -80,17 +80,17 @@ def probe(root, args, package, setup, *extra):
     if args.upgrade_from and setup == FULL:
         # Verify each extra from an environment with no ORT installation.
         if package == "upgrade":
-            install("pymupdf4llm[ort]==2.4")
+            install(f"pymupdf4llm[ort]=={args.version}")
         else:
             links.append(args.upgrade_from.resolve())
-            install("pymupdf[ort]==2.4")
+            install(f"pymupdf[ort]=={args.version}")
         run("-m", "pip", "--isolated", "check")
         run("-c", setup, *extra, "with-ort")
 
 
 FULL = """
 from importlib.util import find_spec
-from importlib.metadata import version
+from importlib.metadata import requires, version
 from pathlib import Path
 import sys
 import numpy as np
@@ -100,7 +100,8 @@ import pymupdf4llm
 import muocr
 import muinfer
 
-assert version("muinfer") == "0.1.0" and version("muocr") == "0.3.3"
+for name in ("muinfer", "muocr"):
+    assert f"{name}=={version(name)}" in requires("pymupdf")
 optional = {"onnxruntime", "onnx", "cv2", "vigraph", "rapidocr", "rapidocr_onnxruntime"}
 if sys.argv[3:] == ["before-cleanup"]:
     print("Left after upgrade:", sorted(n for n in optional if find_spec(n)))
@@ -118,20 +119,25 @@ with pymupdf.open() as doc:
     rgb = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, 3)
     Path(sys.argv[1]).write_bytes(pix.samples)
 
-def duplicate(*args, **kw):
-    raise AssertionError("Embedded OCR read the weights a second time")
+loads = []
+load_pack = muocr._pack
 
-muocr._pack = duplicate
+def count_loads(root, role):
+    loads.append(role)
+    return load_pack(root, role)
+
+muocr._pack = count_loads
 with layout.get_runtime().request() as model:
     ocr = model.ocr_func
-    assert ocr._pair is None and ocr._reader is None
+    assert ocr._reader is None and not loads
     result = ocr.full_ocr(rgb)
     reader = ocr._reader
     assert isinstance(reader, muocr.Reader)
     assert reader._lib is model.session_s1.rust.lib is muinfer.library()
     assert "12345" in str(result)
     assert ocr.full_ocr(rgb) == result and reader is ocr._reader
-    assert ocr.lines(rgb[:, :, ::-1])[0].text == result[0][1]
+    assert ocr(rgb[:, :, ::-1])[1][0] == result[0][1]
+    assert loads == ["ocr_det", "ocr_rec"]
     import json
     Path(sys.argv[2]).write_text(json.dumps(result))
 
@@ -192,6 +198,7 @@ def main():
     args.full, args.lite = args.full.resolve(), args.lite.resolve()
     args.deps = [p.resolve() for p in args.deps]
     core, = args.full.glob("pymupdf-*.whl")
+    args.version = core.name.split("-")[1]
     runtime, = args.full.glob("muinfer-*.whl")
     ocr, = args.full.glob("muocr-*.whl")
     lite, = args.lite.glob("pymupdf_lite-*.whl")

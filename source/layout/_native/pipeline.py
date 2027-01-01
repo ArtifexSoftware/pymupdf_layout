@@ -9,7 +9,6 @@ from .. import _table_ops as tu
 from ..inference.ViGraph import ViGraph
 from ..inference.ViGraphTable import ViGraphTable
 from .bridge import page_library
-from .cpu_library import engine
 
 
 # The graph ABI packs a pair of node IDs into a signed int32.
@@ -60,30 +59,25 @@ def boundary_keys(b, ties, k, thr):
 class Ops:
     def __init__(self, lib, threads=1):
         self.library = lib
-        self.rust = hasattr(lib, "mr_v1_doc_abi")
         self.threads = threads
         p, i, f = ct.c_void_p, ct.c_int, ct.c_float
         signatures = {
-            "image": [p, i, i, p],
+            "image": [p, i, i, p, i],
             "text": [ct.c_char_p, i, i, p],
-            "graph": [p, p, i, f, i, i, f, p, p, p, p],
+            "graph": [p, p, i, f, i, i, f, p, p, p, p, i],
             "cluster": [i, i, p, p, p, p, ct.c_double, p],
-            "lines": [i, i, p, p, p, p],
+            "lines": [i, i, p, p, p, p, i],
             "groups": [i, i, p, p, p, p, p, p, p, p],
-            "gray": [p, i, p],
+            "gray": [p, i, p, i],
             "table_edges": [i, i, p, p, p],
             "geometry": [i, p, p, p, f, f, p, p],
+            "neighbors": [i, i, p, i, p],
+            "union": [i, i, p, p, p],
+            "cells": [i, i] + [p] * 9,
         }
-        if self.rust:
-            for name in ("image", "graph", "lines", "gray"):
-                signatures[name].append(i)
-            signatures.update(
-                neighbors=[i, i, p, i, p], union=[i, i, p, p, p], cells=[i, i] + [p] * 9
-            )
-        prefix = "mr_v1_doc_" if self.rust else "vg_doc_"
         self.lib = SimpleNamespace()
         for name, args in signatures.items():
-            fn = getattr(lib, prefix + name)
+            fn = getattr(lib, "mr_v1_doc_" + name)
             fn.argtypes = args
             fn.restype = i
             setattr(self.lib, name, fn)
@@ -92,11 +86,11 @@ class Ops:
         if src.ndim != 3 or src.shape[2] != 3 or src.dtype != np.uint8:
             raise ValueError("Expected a BGR8 image")
         src = np.ascontiguousarray(src)
-        if side not in ((200, 250) if self.rust else (250,)):
+        if side not in (200, 250):
             raise ValueError("Invalid model image size")
         y = np.empty((side, side), np.float32)
         if self.lib.image(
-            ptr(src), src.shape[1], src.shape[0], ptr(y), *([side] if self.rust else [])
+            ptr(src), src.shape[1], src.shape[0], ptr(y), side
         ):
             raise ValueError("Image dimensions")
         return y
@@ -137,7 +131,7 @@ class Ops:
             ptr(ties),
             ptr(dist),
             ptr(index),
-            *([self.threads] if self.rust else []),
+            self.threads,
         )
         if count < 0:
             raise ValueError("Graph dimensions")
@@ -158,16 +152,10 @@ class Ops:
             model.vertical_gap,
             model.max_nodes,
         )
-        if self.rust:
-            b = np.ascontiguousarray(b, dtype=np.float32).reshape(-1, 4)
-            union = np.empty((ei.shape[1], 4), np.float32)
-            if self.lib.union(len(b), ei.shape[1], ptr(b), ptr(ei), ptr(union)):
-                raise ValueError("Invalid layout edges")
-        else:
-            u, v = b[ei]
-            union = np.empty_like(u)
-            np.minimum(u[:, :2], v[:, :2], out=union[:, :2])
-            np.maximum(u[:, 2:], v[:, 2:], out=union[:, 2:])
+        b = np.ascontiguousarray(b, dtype=np.float32).reshape(-1, 4)
+        union = np.empty((ei.shape[1], 4), np.float32)
+        if self.lib.union(len(b), ei.shape[1], ptr(b), ptr(ei), ptr(union)):
+            raise ValueError("Invalid layout edges")
         margin, geo = self.geometry(b, dist, idx, model.img_w, model.img_h)
         return ei, union, self.text(texts), margin, geo
 
@@ -176,7 +164,7 @@ class Ops:
 
         ei = np.ascontiguousarray(edge_index, np.int64).reshape(2, -1)
         e = ei.shape[1]
-        if not self.rust or n > PAIR_LIMIT or e > n * n:
+        if n > PAIR_LIMIT or e > n * n:
             return build_node_neighbors(ei, n)
         if ei.size and (ei.min() < 0 or ei.max() >= n):
             raise ValueError("Invalid SGC edges")
@@ -319,7 +307,7 @@ class NativeTable(ViGraphTable):
             outputs,
             cluster=ops.cluster,
             span_median=span_median,
-            cell_groups=ops.cells if ops.rust else None,
+            cell_groups=ops.cells,
         )
         return self._attach_fast_cells(dec, inputs, outputs)
 
@@ -327,15 +315,11 @@ class NativeTable(ViGraphTable):
 class WindowTableOps(TableOps):
     def render_crop_canvas(self, image, box, tf):
         # 0.2.4 truncates luminance, including on the native path.
-        from .. import window_ops
-
-        if self.ops.rust:
-            if image.ndim == 2:
-                image = np.repeat(image[:, :, None], 3, axis=2)
-            return tu.render_crop_canvas(
-                image, box, tf, gray=lambda src: self.ops.gray(src, trunc=True)
-            )
-        return window_ops.render_crop_canvas(image, box, tf)
+        if image.ndim == 2:
+            image = np.repeat(image[:, :, None], 3, axis=2)
+        return tu.render_crop_canvas(
+            image, box, tf, gray=lambda src: self.ops.gray(src, trunc=True)
+        )
 
 
 class WindowTable(NativeTable):
@@ -360,7 +344,7 @@ class ArrayOps(Ops):
             ptr(lines),
             ptr(best),
             ptr(ok),
-            *([self.threads] if self.rust else []),
+            self.threads,
         ):
             raise ValueError("Invalid node or line dimensions")
         return best, ok
@@ -371,7 +355,7 @@ class ArrayOps(Ops):
         src = np.ascontiguousarray(image)
         gray = np.empty(src.shape[:2], np.uint8)
         if self.lib.gray(
-            ptr(src), gray.size, ptr(gray), *([trunc] if self.rust else [])
+            ptr(src), gray.size, ptr(gray), trunc
         ):
             raise ValueError("Invalid table image")
         return gray
@@ -456,7 +440,7 @@ def _ops(library, threads):
 
 
 def page_ops(threads):
-    return _ops(page_library() or engine(), threads)
+    return _ops(page_library(), threads)
 
 
 OPS = page_ops(1)
@@ -487,17 +471,11 @@ class NativeLayout(ViGraph):
 class WindowLayout(NativeLayout):
     _table_class = WindowTable
 
-    def _source_to_image(self, src):
-        if self.ops.rust:
-            return super()._source_to_image(src)
-        return ViGraph._source_to_image(self, src)
-
     def _build_stage2_inputs(self, bboxes_px, texts, bboxes_src=None):
         # SGC can exceed the signed int32 pair range. Keep the windowed
         # implementation for oversized graphs and non-FP32 hook inputs.
         if (
-            self.ops.rust
-            and 0 < len(bboxes_px) <= PAIR_LIMIT
+            0 < len(bboxes_px) <= PAIR_LIMIT
             and bboxes_px.dtype == np.float32
             and (bboxes_src is None or np.asarray(bboxes_src).dtype == np.float32)
         ):
@@ -512,8 +490,7 @@ class WindowLayout(NativeLayout):
     ):
         args = (node_labels, node_scores, edge_index, edge_labels, bboxes_pt)
         if (
-            self.ops.rust
-            and len(node_labels) <= PAIR_LIMIT
+            len(node_labels) <= PAIR_LIMIT
             and len(node_labels) == len(node_scores)
         ):
             return super()._group_nodes(*args)

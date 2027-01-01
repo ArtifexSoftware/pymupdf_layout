@@ -147,7 +147,7 @@ class ViGraph(LayoutGraph):
                         ocr_func(bgr_img) -> (bboxes, texts), with bgr_img a
                         BGR uint8 (H, W, 3) array, bboxes N line level boxes
                         [x1, y1, x2, y2] in pixels of bgr_img and texts N
-                        str. None uses the session factory for OCR. Exceptions raised by ocr_func are
+                        str. None requires an explicit callback for OCR. Exceptions raised by ocr_func are
                         not caught. Can be replaced later through the
                         attribute self.ocr_func.
     """
@@ -223,8 +223,7 @@ class ViGraph(LayoutGraph):
         self._s1_out_names = [o.name for o in self.session_s1.get_outputs()]
         self._s2_in_names  = [i.name for i in self.session_s2.get_inputs()]
         self._s2_out_names = [o.name for o in self.session_s2.get_outputs()]
-        meta = (self.session_s2.get_modelmeta().custom_metadata_map
-                if hasattr(self.session_s2, 'get_modelmeta') else {})
+        meta = self.session_s2.get_modelmeta().custom_metadata_map
         self.stage2_half_edges = meta.get('vigraph.half_edges') == '1'
         # Version-specific table behavior is selected by the deployment.
         self.style_tables = True
@@ -256,9 +255,6 @@ class ViGraph(LayoutGraph):
                     "(e.g. data.image_size: [300, 300]).")
             self.img_w, self.img_h = int(ds_sz[0]), int(ds_sz[1])
 
-        if ocr_func is None:
-            from .ocr import BuiltinOCR
-            ocr_func = BuiltinOCR(session_factory)
         self.ocr_func = ocr_func
 
         # ------------------------------------------------------------------
@@ -536,6 +532,8 @@ class ViGraph(LayoutGraph):
         Exceptions of ocr_func are not caught.
         """
         fn = ocr_func if ocr_func is not None else self.ocr_func
+        if fn is None:
+            raise RuntimeError("Built-in MuOCR requires ViGraph 0.2.4")
         return normalize_ocr_result(fn(bgr_img), bgr_img.shape[:2])
 
     def _extract_bboxes_ocr(self, bgr_img, ocr_func=None):

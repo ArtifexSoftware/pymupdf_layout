@@ -20,27 +20,21 @@ need recognition. The 0.2.3 layout model remains available via
 
 ## Building from source
 
-For a local review of the three PyMuPDF 2.4 PRs, follow the
-[review guide](REVIEW.md). Run `python -m wheel_tools.review` here
-with CPython 3.11 and the other two PRs checked out alongside Layout.
-This builds the public MuInfer and MuOCR revisions and tests the
-installed full wheel without a package release.
+See the [build and verification guide](REVIEW.md) for Aptest commands
+using Git checkouts or prebuilt inference wheels.
 
 The PyMuPDF build combines this checkout with PyMuPDF4LLM. Layout owns
 its Python adapters, three ViGraph MuPack files under
 `source/layout/resources/mupack` and three inference YAML files under
 `source/layout/resources/config`.
 MuInfer supplies the native library and Python loader. MuOCR supplies
-the reader, detector and recognizer. Make the matching dependency wheels
-available to pip for the target platform. Building the full PyMuPDF wheel
-does not require either dependency's source tree, a Rust toolchain,
-ONNX Runtime or OpenCV.
+the reader, detector and recognizer. Both ViGraph versions use MuInfer.
+The full wheel declares both dependencies. Make matching wheels available
+to pip when installing it. Building the PyMuPDF wheel itself requires
+neither dependency's source tree, Rust, ONNX Runtime nor OpenCV.
 
 Run `python -m pytest tests/test_model_resources.py tests/test_distribution.py`
 to check the checkout. Run all tests against an installed full build.
-The release tool checks both dependency wheels against their SHA-256 digests.
-For a direct source build with CPython 3.11, install the requirements in
-`wheel_tools/release-requirements.txt` and see `python -m wheel_tools.release --help`.
 Run `python tests/check_wheel_set.py --help` for the full, Lite, standalone
 and upgrade checks.
 

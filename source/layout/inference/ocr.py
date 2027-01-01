@@ -1,19 +1,32 @@
-"""Convert the runtime's BGR line results for the PyMuPDF4LLM callback."""
+"""Adapt the standalone MuOCR reader to ViGraph and PyMuPDF4LLM."""
 
-from .._ocr import BuiltinOCR as _BuiltinOCR
-from .._ocr import Detector, Recognizer, TextLine
-
-__all__ = ["BuiltinOCR", "Detector", "Recognizer", "TextLine"]
+from threading import Lock
 
 
-class BuiltinOCR(_BuiltinOCR):
+class BuiltinOCR:
+    """Share one lazy detector and recognizer per deployment."""
+
+    def __init__(self, threads):
+        self._threads = threads
+        self._reader = None
+        self._lock = Lock()
+
+    def _get_reader(self):
+        from muocr import Reader
+
+        with self._lock:
+            if self._reader is None:
+                self._reader = Reader(threads=self._threads)
+            return self._reader
+
     def full_ocr(self, rgb):
-        """PyMuPDF4LLM expects RGB input and quadrilateral output."""
-        if self.reader_factory is not None:
-            self.sessions()
-            return self._reader.full_ocr(rgb)
-        return [
-            (line.box.tolist(), line.text, line.rec_score)
-            for line in self.lines(rgb[:, :, ::-1])
-            if line.text.strip()
-        ]
+        return self._get_reader().full_ocr(rgb)
+
+    def __call__(self, bgr):
+        boxes = []
+        texts = []
+        for line in self._get_reader().lines(bgr):
+            if line.text.strip():
+                boxes.append([float(v) for point in (line.box[0], line.box[2]) for v in point])
+                texts.append(line.text)
+        return boxes, texts

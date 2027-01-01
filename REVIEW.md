@@ -1,81 +1,79 @@
-# Review the PyMuPDF 2.4 integration locally
+# Build and verify the PyMuPDF integration
 
-Use this workflow to test the three PRs together before their wheels are
-published. The full PyMuPDF wheel contains both Layout and PyMuPDF4LLM.
-Their two small companion wheels carry upgrade metadata. MuInfer and
-MuOCR each ship separately.
+## Aptest
 
-## Prepare the checkouts
+Use native 64-bit CPython 3.11, Git and the C/C++ build tools for MuPDF.
+For a source build of MuInfer, also install Rust and Cargo. The workflows
+use `rustup toolchain install 1.100.1 --profile minimal` and set
+`RUSTUP_TOOLCHAIN=1.100.1`. On Windows use a short path and Visual Studio
+2022 with Desktop development with C++ and a Windows SDK. On a macOS
+universal2 interpreter target the host architecture as in the workflow.
 
-Check out the PR heads of [PyMuPDF](https://github.com/pymupdf/PyMuPDF),
-[Layout](https://github.com/ArtifexSoftware/pymupdf_layout) and
-[PyMuPDF4LLM](https://github.com/pymupdf/pymupdf4llm) in clean Git working
-trees. Keep these directories together, or pass absolute paths with
-`--core` and `--llm`.
-Use the PR revisions, including the Layout checkout containing this guide.
-The command builds temporary copies of committed files and leaves the
-three checkouts untouched.
+Use an Aptest checkout that supports `--muinfer` and `--muocr`. Run each
+example from the parent of the checkouts in a fresh, activated virtual
+environment. Aptest uses that environment for installation and testing.
+The examples use PyMuPDF's default MuPDF source. To use a local MuPDF
+checkout, set `PYMUPDF_SETUP_MUPDF_BUILD` to its absolute path.
 
-```text
-review/
-    PyMuPDF/
-    pymupdf_layout/
-    pymupdf4llm/
-```
+Supply both inference packages for an unpublished ViGraph build. Omit
+both options for PyMuPDF 2.3 and Lite. To build either dependency from
+its public default branch, use `git:` in place of its checkout path.
 
-Use native 64-bit CPython 3.11 with `venv` and `ensurepip`, Git, Rust with
-Cargo, and the C/C++ tools required to build MuPDF. Use a recent 3.11
-patch release with tarfile extraction filters. On Windows use a short
-working path and Visual Studio 2022 with Desktop development with C++
-and a Windows SDK. On Linux install a C/C++ compiler, make and Python
-development headers. Allow space for the MuPDF source and build tree.
-The review uses the host platform's wheel tags.
-
-## Build and verify
-
-From the parent directory run the following commands.
+To build and install the full wheel and run the three suites, use the
+command below. For a build followed by [focused tests](#run-focused-tests-for-a-pr),
+end the first command at `build` and run `python -m pip check`.
 
 ```sh
-cd pymupdf_layout
-python -m wheel_tools.review
+python aptest/aptest.py -p ./PyMuPDF --layout ./pymupdf_layout --4llm ./pymupdf4llm --muinfer ./MuInfer --muocr ./MuOCR --wheelhouse wheels-full --test-quick build test -t layout,4llm,p
+python -m pip check
 ```
 
-The first run needs access to GitHub, the MuPDF download site and the
-Python package index. It downloads the [MuPDF 1.28.7 source archive](https://mupdf.com/downloads/archive/mupdf-1.28.7-source.tar.gz)
-and checks its SHA-256. It installs the [build requirements](wheel_tools/release-requirements.txt)
-in a temporary environment, builds [MuInfer](https://github.com/ArtifexSoftware/MuInfer/commit/4fab79d4535aac189a5b408e75bfa1f85b9e82e6)
-and tests [MuOCR](https://github.com/ArtifexSoftware/MuOCR/commit/472ae63376e552d3f9df514c20ded73a7bfe2ff7)
-with that exact runtime wheel. The PyMuPDF build uses those same two wheels.
-No private model inputs, previous PyMuPDF installation or release service
-are needed.
+For Lite, start in a separate environment.
 
-The verifier checks wheel contents, model hashes and dependencies, then
-installs only the full PyMuPDF wheel by path into a fresh environment.
-Pip resolves the companion wheels offline. The checks cover ViGraph 0.2.3
-and 0.2.4 table recognition on PyMuPDF's `tests/resources/small-table.pdf`,
-Markdown and HTML output, built-in and custom OCR on generated scans, batch
-conversion, CPU dispatch and Linux fork behavior. The default path must work
-without ONNX Runtime, OpenCV or a separate ViGraph package.
+```sh
+python aptest/aptest.py --plite ./PyMuPDF --wheelhouse wheels-lite --test-quick build test -t plite
+python -m pip check
+```
 
-A successful run prints the three source revisions and the verified wheel
-path. The default output is a new sibling directory `../review-wheels`.
-It contains five wheels, the build report and the Python wheels in `deps/`.
-Choose another new directory with `--out DIR` for a later build.
+To skip Rust compilation, replace the two filenames below with matching
+prebuilt wheels. Keep inputs outside the output wheelhouse. The first
+location for each package supplies the wheel. The second supplies its
+tests from the matching checkout.
+
+```sh
+python aptest/aptest.py -p ./PyMuPDF --layout ./pymupdf_layout --4llm ./pymupdf4llm --muinfer pip:./inputs/MUINFER_WHEEL.whl --muinfer ./MuInfer --muocr pip:./inputs/MUOCR_WHEEL.whl --muocr ./MuOCR --wheelhouse wheels-prebuilt build test -t muinfer,muocr,layout
+python -m pip check
+```
+
+Without MuInfer and MuOCR checkouts, omit the second locations and use
+`-t layout`, `-t 4llm` or `-t p`. Aptest skips a package's own tests when
+its only location is a wheel.
+
+The workflows use Aptest's default branch. Only the three linked PRs
+select unmerged companion branches. Other PRs and manual runs use the
+companions' default branches. Use the local commands above to test a
+specific combination of checkouts.
+
+## Updating a dependency
+
+PyMuPDF's `setup.py` pins both packages for the full wheel. MuOCR declares
+its own MuInfer requirement. When changing a pin, supply matching checkouts
+or wheels and rerun Aptest. Aptest installs one wheel at a time. Run
+`python -m pip check` in the same environment to catch conflicts in the
+final installation.
 
 ## Try a document
 
-Create a new CPython 3.11 virtual environment, activate it and run these
-commands from the Layout checkout.
+From the Layout checkout, use the environment where Aptest installed
+the full wheel.
 
 ```sh
-python -m pip install --no-index --find-links ../review-wheels --find-links ../review-wheels/deps pymupdf==2.4
-python -m pip check
 python -c "import pymupdf4llm; print(pymupdf4llm.to_markdown('../PyMuPDF/tests/resources/small-table.pdf'))"
 ```
 
 ## Run focused tests for a PR
 
-These optional checks use the installation above. Install the test tools
+In the same Aptest environment, install the test tools
 with `python -m pip install pytest pandas`. Set `PYMUPDF_SYSINSTALL_ROOT`
 to `-` in your test shell so the PyMuPDF and 4LLM test suites use this
 environment without installing other packages. In PowerShell use
@@ -89,23 +87,5 @@ Layout inference and projection, PyMuPDF table cells and redaction, and
 ```sh
 python -m pytest -q tests/test_model_resources.py tests/test_distribution.py tests/test_vigraph_postprocess.py tests/test_table_projection.py
 python -m pytest -q ../PyMuPDF/tests/test_table_data.py ../PyMuPDF/tests/test_layout_tables.py ../PyMuPDF/tests/test_redaction_snapshot.py
-python -m pytest -q ../pymupdf4llm/tests/test_table_data.py ../pymupdf4llm/tests/test_table_provider_regression.py ../pymupdf4llm/tests/test_vigraph_selective.py
-```
-
-## Reuse local inputs
-
-Use `--archive PATH` for an existing copy of the pinned MuPDF source archive.
-To skip Rust compilation, supply a trusted directory containing one matching
-MuInfer wheel and one MuOCR wheel, each with the `.whl.sha256` file created
-by its repository's `verify.py`. Build MuOCR with `--runtime-wheel` pointing
-at that MuInfer wheel. The checksum files detect accidental changes.
-Only use inputs from a trusted build.
-
-For a fully offline build, prepare the Python wheels on a connected machine
-with the same Python and platform. Transfer them with the two verified
-companion wheels, their checksums and the MuPDF archive.
-
-```sh
-python -m pip download --only-binary=:all: -r wheel_tools/release-requirements.txt -d ../deps
-python -m wheel_tools.review --archive ../mupdf-1.28.7-source.tar.gz --wheels ../companions --find-links ../deps --out ../offline-review
+python -m pytest -q ../pymupdf4llm/tests/test_table_data.py ../pymupdf4llm/tests/test_table_provider_regression.py ../pymupdf4llm/tests/test_vigraph_selective.py ../pymupdf4llm/tests/test_table_html.py
 ```

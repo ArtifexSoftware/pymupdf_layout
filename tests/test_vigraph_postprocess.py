@@ -68,32 +68,46 @@ def test_mupack_runtime(version):
     if version == "0.2.4":
         roles.update(("ocr_det", "ocr_rec"))
     assert set(runtime.backends) == roles
-    assert "ort" not in runtime.backends.values()
+    assert set(runtime.backends.values()) == {"rust"}
 
 
-@pytest.mark.parametrize("options", [{"backend": "ort"}, {"backends": {"ocr_rec": "ort"}}])
-def test_mupack_rejects_ort(options):
-    from pymupdf.layout._native.runtime import Runtime
+@pytest.mark.parametrize("version", ["0.2.3", "0.2.4"])
+def test_runtime_environment_selects_only_the_model(monkeypatch, version):
+    from pymupdf.layout.runtime import Runtime
 
-    with pytest.raises(ValueError, match="MuPack"):
-        Runtime(version="0.2.4", **options)
+    monkeypatch.setenv("PYMUPDF_LAYOUT_VERSION", version)
+    monkeypatch.setenv("PYMUPDF_LAYOUT_NATIVE_RUNTIME", "c")
+    monkeypatch.setenv("PYMUPDF_LAYOUT_BACKEND", "ort")
+    monkeypatch.setenv("PYMUPDF_LAYOUT_BACKEND_STAGE1", "ort")
+    runtime = Runtime.from_environment()
+    assert runtime.version == version
+    assert set(runtime.backends.values()) == {"rust"}
+    with pytest.raises(TypeError):
+        runtime.backends["stage1"] = "ort"
 
 
-def test_missing_legacy_engine_reports_muinfer_recovery(monkeypatch):
-    from pymupdf.layout._native import cpu_library
+def test_explicit_muinfer_library(monkeypatch):
+    import muinfer
+    from pymupdf.layout._native import bridge
 
-    def unavailable(path):
-        raise OSError("missing library")
+    lib = muinfer.library()
+    monkeypatch.setenv("MUINFER_LIBRARY", lib._name)
 
-    monkeypatch.setattr(cpu_library, "check_cpu", lambda: "engine.so")
-    monkeypatch.setattr(cpu_library.ct, "CDLL", unavailable)
-    # Bypass the cache without replacing a live session's library.
-    with pytest.raises(RuntimeError) as error:
-        cpu_library.engine.__wrapped__()
-    message = str(error.value)
-    assert "engine.so" in message and isinstance(error.value.__cause__, OSError)
-    assert "PYMUPDF_LAYOUT_NATIVE_RUNTIME" in message and "muinfer" in message
-    assert "PYMUPDF_LAYOUT_BACKEND" not in message and "onnxruntime" not in message
+    def unexpected(*args):
+        pytest.fail("An explicit MuInfer library must take precedence")
+
+    monkeypatch.setattr(muinfer, "packaged", unexpected)
+    assert bridge.page_library() is lib
+
+
+def test_missing_muinfer_fails_directly(monkeypatch, tmp_path):
+    from pymupdf.layout._native import bridge
+
+    monkeypatch.setenv("MUINFER_LIBRARY", str(tmp_path / "absent"))
+    with pytest.raises(RuntimeError, match="Missing MuInfer library"):
+        bridge.page_library()
+    with pytest.raises(RuntimeError, match="page ABI"):
+        bridge._page_abi(object())
 
 
 def test_table_timing_keeps_legacy_key_for_inference():
@@ -102,3 +116,36 @@ def test_table_timing_keeps_legacy_key_for_inference():
     timing = dict(n_nodes=2, n_edges=1, total=0.5, prep=0.1, onnx=0.3, decode=0.1)
     line = ViGraphTable.format_timing(timing)
     assert "inference 0.30" in line and "onnx" not in line
+
+
+def test_stage_survives_model_switches_without_affecting_other_requests():
+    import pymupdf
+    from pymupdf.layout.runtime import Runtime, Stage
+
+    calls = []
+    runtime = Runtime(version="0.2.3")
+
+    def observe(ctx):
+        calls.append(ctx.model.base_sha256)
+
+    runtime.configure("test", stages=[Stage("post_stage1", observe)])
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((72, 72), "A document title")
+        page.insert_text((72, 120), "Some text to be grouped.")
+        for version in ("0.2.3", "0.2.4", "0.2.3"):
+            runtime.select(version)
+            assert ("ocr_rec" in runtime.backends) == (version == "0.2.4")
+            expected = runtime.predict(page)
+            assert not calls
+            assert runtime.predict(page, customer="test") == expected
+            assert calls == [runtime.base_sha256]
+            calls.clear()
+            with pytest.raises(ValueError, match="Unsupported ViGraph version"):
+                runtime.select("unknown")
+            assert runtime.version == version
+            assert runtime.predict(page) == expected
+    runtime.remove("test")
+    with pytest.raises(KeyError):
+        with runtime.request("test"):
+            pytest.fail("Removed route accepted")

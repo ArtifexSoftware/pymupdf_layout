@@ -14,10 +14,6 @@ def layout_threads(intra_threads=0):
     return intra_threads
 
 
-def session_options(intra_threads=0):
-    raise RuntimeError("This MuPack distribution has no ORT session options")
-
-
 def get_edge_by_directional_nn(bbox: np.ndarray, dist_threshold: int, vertical_gap: float = 0.3):
     """Return sorted neighbour pairs using O(chunk * N) temporary storage."""
     from .fast_ops import directional_nn_edges

@@ -5,9 +5,6 @@ from .DocumentLayoutAnalyzer import InvisibleText, get_runtime, ocr_page, prepar
 from ._build import git_sha, platform_python_implementation, version, version_tuple
 
 
-supports_cell_styles = True
-
-
 def activate():
     if not callable(pymupdf._get_layout):
         pymupdf._get_layout = DocumentLayoutAnalyzer.predict

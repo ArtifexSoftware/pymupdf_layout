@@ -2,21 +2,9 @@
 
 import ctypes as ct
 from functools import cache
-import os
 import weakref
 
-from muinfer import Tensor, library, packaged
-from .cpu_library import engine
-
-
-def selected():
-    mode = os.environ.get("PYMUPDF_LAYOUT_NATIVE_RUNTIME")
-    if mode is None:
-        # Use the installed MuInfer library when present. Keep legacy C builds working.
-        return packaged().is_file()
-    if mode not in ("c", "rust"):
-        raise ValueError("PYMUPDF_LAYOUT_NATIVE_RUNTIME must be c or rust")
-    return mode == "rust"
+from muinfer import Tensor, library
 
 
 def _check(rc, operation):
@@ -27,7 +15,7 @@ def _check(rc, operation):
 @cache
 def _page_abi(lib):
     if not hasattr(lib, "mr_v1_doc_abi"):
-        return None
+        raise RuntimeError("MuInfer is missing the ViGraph page ABI")
     lib.mr_v1_doc_abi.argtypes = []
     lib.mr_v1_doc_abi.restype = ct.c_uint32
     if lib.mr_v1_doc_abi() != 1:
@@ -36,8 +24,7 @@ def _page_abi(lib):
 
 
 def page_library():
-    """Older libraries without the page ABI use the legacy C engine."""
-    return _page_abi(library()) if selected() else None
+    return _page_abi(library())
 
 
 def builtin_abi(lib, role, plan):
@@ -58,19 +45,9 @@ class RustSession:
         self.plan = plan
         self.calls = 0
         weights = pack._weights
-        self.builtin_ocr = plan in (5, 6) and hasattr(self.lib, "mr_v1_ocr_abi")
-        self.builtin_stage1 = plan in (0, 3) and hasattr(self.lib, "mr_v1_stage1_abi")
-        self.builtin_stage2 = plan in (1, 4) and hasattr(self.lib, "mr_v1_stage2_abi")
-        self.builtin_table = plan == 2 and hasattr(self.lib, "mr_v1_table_abi")
-        builtin = (
-            self.builtin_ocr
-            or self.builtin_stage1
-            or self.builtin_stage2
-            or self.builtin_table
-        )
         _check(
             self.lib.mr_v1_session_create(
-                None if builtin else str(engine()._name).encode("utf8"),
+                None,
                 plan,
                 pack.abi.encode("ascii"),
                 weights.ctypes.data,
@@ -97,15 +74,3 @@ class RustSession:
 
     def release(self):
         _check(self.lib.mr_v1_result_release(self.ctx), "release")
-
-    def ocr(self, image, result):
-        x = Tensor()
-        x.ptr = image.ctypes.data_as(ct.POINTER(ct.c_float))
-        x.rank = image.ndim
-        x.dims[: x.rank] = image.shape
-        x.n = image.size
-        out = Tensor()
-        out.ptr = result.ctypes.data_as(ct.POINTER(ct.c_float))
-        out.n = result.size
-        _check(self.lib.mr_v1_run(self.ctx, ct.byref(x), 1, ct.byref(out), 1), "OCR")
-        self.calls += 1
