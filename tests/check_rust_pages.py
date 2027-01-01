@@ -18,10 +18,10 @@ def check():
 
     sys.addaudithook(guard)
     import pymupdf
-    from pymupdf.layout._native.native import BUILD
+    from pymupdf.layout._native import native
     from pymupdf.layout.runtime import Runtime
 
-    assert not any(blocked(p) for p in BUILD.iterdir())
+    assert not any(blocked(p) for p in Path(native.__file__).parent.iterdir())
     result = {}
     for version in ("0.2.3", "0.2.4"):
         with Runtime(4, version=version).request() as model:

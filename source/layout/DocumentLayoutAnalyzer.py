@@ -214,10 +214,10 @@ def _table_outputs(view, data, groups, *, style_blocks=None):
         return
     from pymupdf._table_data import TableCell, TableData
 
-    spans = None
-    if view.model.style_tables or style_blocks is not None:
+    spans = data.get("spans")
+    if style_blocks is not None or (view.model.style_tables and spans is None):
         ctx = HookContext(model=view.model, page=view, data=data)
-        if view.model.style_tables:
+        if view.model.style_tables and spans is None:
             style_hook(ctx)
         else:
             style_hook(ctx, blocks=style_blocks)
@@ -259,8 +259,9 @@ def predict(page, *, return_raw=False, remove_watermarks=None, prepared_layout=N
         # Both public views use the same table boundaries. Plain layout
         # requests need groups only and skip styling and cell projection.
         want_groups = options.pop("return_groups", False)
-        result = model.predict(view, data_dict=data, return_raw=return_raw,
-                               return_groups=True, **options)
+        result, data = model._predict_with_data(
+            view, data_dict=data, return_raw=return_raw, return_groups=True, **options
+        )
         if return_raw:
             groups = reconcile_tables(result["groups"], data["text"])
             _table_outputs(view, data, groups, style_blocks=table_style_blocks)

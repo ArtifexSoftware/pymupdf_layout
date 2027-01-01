@@ -16,8 +16,12 @@ APPROVED = {
 
 
 def test_model_resources():
-    paths = {p.relative_to(RESOURCES).as_posix(): p
-             for p in RESOURCES.rglob("*") if p.is_file()}
+    check_resources(RESOURCES)
+
+
+def check_resources(root):
+    paths = {p.relative_to(root).as_posix(): p
+             for p in root.rglob("*") if p.is_file()}
     assert set(paths) == set(APPROVED)
     for name, path in paths.items():
         data = path.read_bytes()

@@ -33,7 +33,7 @@ The full wheel declares both dependencies. Make matching wheels available
 to pip when installing it. Building the PyMuPDF wheel itself requires
 neither dependency's source tree, Rust, ONNX Runtime nor OpenCV.
 
-Run `python -m pytest tests/test_model_resources.py tests/test_distribution.py`
+Run `python -m pytest tests/test_model_resources.py`
 to check the checkout. Run all tests against an installed full build.
 Run `python tests/check_wheel_set.py --help` for the full, Lite, standalone
 and upgrade checks.

@@ -15,9 +15,7 @@ def anchor(text, **flags):
                     bbox=[0, 0, 25, 8], **flags)
 
 
-def test_model_cells_never_store_rendered_markup(monkeypatch):
-    from pymupdf.layout.inference import styles
-
+def test_model_cells_never_store_rendered_markup():
     cell = anchor("A | B", column_header=False)
     raw = asdict(cell)
     assert "inline_html" not in raw
@@ -27,7 +25,6 @@ def test_model_cells_never_store_rendered_markup(monkeypatch):
     data = {"text": [cell.text], "bboxes": [cell.bbox], "spans": [[
         {"text": "A ", "bold": True}, {"text": "| "}, {"text": "B", "italic": True}
     ]]}
-    monkeypatch.setattr(styles, "style_hook", lambda ctx: None)
     _table_outputs(page, data, [group])
     table, = layout.page_table_data(page)
     assert table.to_markdown().endswith("|**A** \\| _B_|\n\n")
@@ -41,6 +38,38 @@ def test_model_cells_never_store_rendered_markup(monkeypatch):
     cell.text = "edited"
     data["spans"].clear()
     assert table.boxes[0][0][0] == 0 and table.extract() == [["A | B"]]
+
+
+def test_pre_model_nodes_reach_table_and_document_outputs():
+    import pymupdf
+    from pymupdf.layout import DocumentLayoutAnalyzer as analyzer
+    from pymupdf.layout.runtime import Stage
+
+    def replace(ctx):
+        ctx.set_nodes([[5, 5, 60, 18], [5, 22, 60, 36]], ["Cell", "Added heading"])
+
+    def group(ctx):
+        ctx.groups = [
+            dict(class_name="title", indicies=[1], group_bbox=[5, 22, 60, 36]),
+            dict(class_name="table", indicies=[0], group_bbox=[5, 5, 60, 18],
+                 table_cells=[anchor("Cell")]),
+        ]
+
+    runtime = analyzer.get_runtime()
+    runtime.configure("replace", stages=[Stage("pre_model", replace), Stage("post_table", group)])
+    try:
+        with pymupdf.open() as doc, runtime.request("replace") as model:
+            page = doc.new_page()
+            page.insert_text((20, 30), "Original")
+            data = model.create_data(page)
+            for render in (model.to_html, model.to_xml):
+                assert "Added heading" in render(page, data_dict=data)
+            assert data["text"] == ["Original"]
+            assert len(analyzer.predict(page, customer="replace")) == 2
+            _, table = analyzer.predict(page, customer="replace", return_raw=True)
+            assert table["table_output"].extract() == [["Cell"]]
+    finally:
+        runtime.remove("replace")
 
 
 @pytest.mark.parametrize("header", ["column_header", "row_header"])

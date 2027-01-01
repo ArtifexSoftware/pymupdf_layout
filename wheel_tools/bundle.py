@@ -56,13 +56,13 @@ def distribution_files(layout_root):
         if not path.is_file() or path.is_symlink():
             raise ValueError(f"Missing or invalid Layout file: {name}")
         if path.parent == packs:
-            name = "_native/" + path.name
+            name = "resources/mupack/" + path.name
         elif path.suffix == ".yaml":
             resources[PREFIX + name] = path.read_bytes()
         elif path.suffix != ".py" or name in (RESEARCH_MODULE, "_native/pack_writer.py", "_build.py"):
             raise ValueError(f"Unexpected Layout file: {name}")
         paths[PREFIX + name] = path
     check_inference_yaml(resources)
-    if any(PREFIX + "_native/" + key + ".mupack" not in paths for key in PACKS):
+    if any(PREFIX + "resources/mupack/" + key + ".mupack" not in paths for key in PACKS):
         raise ValueError("Missing tracked MuPack")
     return [(str(path.resolve()), name) for name, path in sorted(paths.items())]

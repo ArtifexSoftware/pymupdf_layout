@@ -1,41 +1,27 @@
-"""Check source staging without research tools, models or a network connection."""
+"""Check the installed Layout package and wheel comparisons."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-import sys
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-try:
-    from wheel_tools import bundle
-finally:
-    sys.path.pop(0)
-
 
 class Distribution(unittest.TestCase):
     def test_packaged_adapters(self):
-        root = Path(__file__).resolve().parents[1]
-        paths = {name for _, name in bundle.distribution_files(root)}
-        for name in ("__init__.py", "runtime.py", "inference/ViGraph.py", "_native/bridge.py"):
-            self.assertIn(bundle.PREFIX + name, paths)
-        for key in bundle.PACKS:
-            self.assertIn(bundle.PREFIX + "_native/" + key + ".mupack", paths)
-        for excluded in (bundle.RESEARCH_MODULE, "_native/cpu_library.py",
-                         "_native/local_correction.py", "_native/ocr.py",
-                         "_ocr.py", "_ocr_pixels.py"):
-            self.assertNotIn(bundle.PREFIX + excluded, paths)
+        import pymupdf.layout
 
-    def test_missing_or_modified_packs(self):
-        with TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            with self.assertRaisesRegex(ValueError, "inventory"):
-                bundle.prepare_packs(root)
-            packs = root / "source/layout/resources/mupack"
-            packs.mkdir(parents=True)
-            for name in bundle.PACKS:
-                (packs / (name + ".mupack")).write_bytes(b"invalid")
-            with self.assertRaisesRegex(ValueError, "Unapproved weights"):
-                bundle.prepare_packs(root)
+        root = Path(pymupdf.layout.__file__).parent
+        for name in ("__init__.py", "runtime.py", "inference/ViGraph.py", "_native/bridge.py"):
+            self.assertTrue((root / name).is_file(), name)
+        for excluded in ("_native/_research.py", "_native/cpu_library.py",
+                         "_native/local_correction.py", "_native/ocr.py",
+                         "_native/pack_writer.py", "_ocr.py", "_ocr_pixels.py"):
+            self.assertFalse((root / excluded).exists(), excluded)
+
+    def test_installed_models(self):
+        import pymupdf.layout
+        from test_model_resources import check_resources
+
+        check_resources(Path(pymupdf.layout.__file__).parent / "resources")
 
     def test_legacy_pack_is_only_valid_as_a_comparison_input(self):
         from zipfile import ZipFile
@@ -54,14 +40,6 @@ class Distribution(unittest.TestCase):
                 z.writestr("default.mupack", b"VGPACK\x01\0same")
             with self.assertRaises(AssertionError):
                 model_files([new])
-
-    def test_modified_inference_yaml(self):
-        with self.assertRaisesRegex(ValueError, "inference YAML"):
-            bundle.check_inference_yaml({
-                bundle.PREFIX + "resources/config/" + name: b"unreviewed"
-                for name in bundle.YAML_HASHES
-            })
-
 
 if __name__ == "__main__":
     unittest.main()

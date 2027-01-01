@@ -10,15 +10,15 @@ from .bridge import RustSession, Tensor, builtin_abi, page_library
 from .model_pack import ModelPack
 
 
-BUILD = Path(__file__).resolve().parent
+PACK_DIR = Path(__file__).resolve().parents[1] / "resources" / "mupack"
 TABLE_MODES = {"original": 0, "fused": 1, "winograd": 2, "stream": 3}
 
 
 ABI = builtin_abi(page_library(), "stage1", 0)
-if not (BUILD / "default.mupack").is_file():
+if not (PACK_DIR / "default.mupack").is_file():
     raise RuntimeError("Missing ViGraph model pack default.mupack")
 DEFAULT = ModelPack(
-    BUILD / "default.mupack",
+    PACK_DIR / "default.mupack",
     ABI,
     "1badee626fc1407b23cdf038b31e49311f22976022bf5fcf3d95aecf788e6526",
 )
@@ -26,10 +26,10 @@ DEFAULT = ModelPack(
 
 @cache
 def small_stage1():
-    if not (BUILD / "small.mupack").is_file():
+    if not (PACK_DIR / "small.mupack").is_file():
         raise RuntimeError("Missing ViGraph 0.2.4 Stage 1 model pack small.mupack")
     return ModelPack(
-        BUILD / "small.mupack",
+        PACK_DIR / "small.mupack",
         builtin_abi(page_library(), "stage1", 3),
         "5a81a296bcd5170514c4615b90abee54b3ff7f6aac565a5f0d44796572dd9639",
     )
@@ -37,10 +37,10 @@ def small_stage1():
 
 @cache
 def small_stage2():
-    if not (BUILD / "sgc.mupack").is_file():
+    if not (PACK_DIR / "sgc.mupack").is_file():
         raise RuntimeError("Missing ViGraph 0.2.4 Stage 2 model pack sgc.mupack")
     return ModelPack(
-        BUILD / "sgc.mupack",
+        PACK_DIR / "sgc.mupack",
         builtin_abi(page_library(), "stage2", 4),
         "6270236686d3d16b702df72ea68e34c37cec83e7a1430a5a687a36b68c69a55a",
     )

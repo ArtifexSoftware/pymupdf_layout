@@ -71,6 +71,29 @@ def test_mupack_runtime(version):
     assert set(runtime.backends.values()) == {"rust"}
 
 
+def test_image_detections_without_text():
+    from pymupdf.layout.runtime import Runtime
+
+    image = np.zeros((80, 200, 3), dtype=np.uint8)
+    with Runtime().request() as model:
+        data = model.create_data(image, ocr_func=lambda image: ([], []))
+        assert model.predict(image, data_dict=data) == []
+        assert data["stage1"] is None
+        # A single picture in the centre, with no graph nodes.
+        data["stage1"] = dict(
+            det_cls=np.array([10, -10, -10], dtype=np.float32).reshape(3, 1, 1),
+            det_reg=np.full((4, 1, 1), 0.25, dtype=np.float32),
+            det_ctr=np.full((1, 1, 1), 10, dtype=np.float32),
+        )
+        groups, detections = model.predict(image, data_dict=data, return_det=True)
+        assert groups == []
+        picture, = detections
+        assert picture["class_name"] == "picture"
+        assert picture["bbox"] == pytest.approx([50, 20, 150, 60])
+        raw = model.predict(image, data_dict=data, return_raw=True, return_det=True)
+        assert raw["fcos_results"] == detections
+
+
 @pytest.mark.parametrize("version", ["0.2.3", "0.2.4"])
 def test_runtime_environment_selects_only_the_model(monkeypatch, version):
     from pymupdf.layout.runtime import Runtime

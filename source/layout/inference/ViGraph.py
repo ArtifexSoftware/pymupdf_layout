@@ -1275,6 +1275,11 @@ class ViGraph(LayoutGraph):
         model also has table_result. Every group has bboxes, the line bboxes
         it contains.
         """
+        result, _ = self._predict_with_data(page, verbose, data_dict, **kwargs)
+        return result
+
+    def _predict_with_data(self, page, verbose=False, data_dict=None, **kwargs):
+        """Keep group indices paired with the nodes selected by pre_model."""
         if page is None:
             page = kwargs.pop('page_or_image', None)
         else:
@@ -1297,8 +1302,6 @@ class ViGraph(LayoutGraph):
                         or kwargs.get('expand_by_vectors')):
             print('[ViGraph] filter_img_bboxes and expand_by_vectors are '
                   'ignored by this model')
-
-        is_image_input = isinstance(page, np.ndarray)
 
         # ------------------------------------------------------------------
         # 1. Page data (image, boxes, texts, cached stage 1)
@@ -1328,11 +1331,12 @@ class ViGraph(LayoutGraph):
         fin_extra = kwargs.get('_finalize_extra', ())
         do_finalize = kwargs.get('_finalize', True)
         if N == 0:
+            detections = self._detections(data) if return_det else None
             outputs0 = (self._emit_finalize(page, data, [], extra=fin_extra,
                                             kwargs=kwargs)
                         if do_finalize else {})
             if return_raw:
-                return {
+                out = {
                     'outputs':     outputs0,
                     'det_result':  [],
                     'groups':      [],
@@ -1348,9 +1352,12 @@ class ViGraph(LayoutGraph):
                     'page_size':   data['page_size'],
                     'from_ocr':    data.get('from_ocr', False),
                 }
+                if return_det:
+                    out['fcos_results'] = detections
+                return out, data
             if return_det:
-                return [], []
-            return []
+                return ([], detections), data
+            return [], data
 
         # ------------------------------------------------------------------
         # 2-3b. Edges, text pattern features, optional margin / nn_geo
@@ -1476,27 +1483,7 @@ class ViGraph(LayoutGraph):
         # ------------------------------------------------------------------
         # 8. FCOS detection (only when requested)
         # ------------------------------------------------------------------
-        fcos_results = None
-        if return_det:
-            fcos_results = decode_fcos(
-                det_cls_np, det_reg_np, det_ctr_np,
-                self.img_h, self.img_w,
-                self.det_classes,
-                score_thresh = self.det_score_thresh,
-                nms_iou      = self.det_nms_iou,
-            )
-            # Scale detection bboxes to original page / image coordinates
-            if is_image_input:
-                H_orig, W_orig = page.shape[:2]
-                sx_inv = W_orig / self.img_w
-                sy_inv = H_orig / self.img_h
-            else:
-                sx_inv = page.rect.width  / self.img_w
-                sy_inv = page.rect.height / self.img_h
-            for d in fcos_results:
-                b = d['bbox']
-                d['bbox'] = [b[0]*sx_inv, b[1]*sy_inv,
-                             b[2]*sx_inv, b[3]*sy_inv]
+        fcos_results = self._detections(data) if return_det else None
 
         # ------------------------------------------------------------------
         # Return
@@ -1530,12 +1517,26 @@ class ViGraph(LayoutGraph):
                 out['node_logits'] = np.asarray(node_logits, dtype=np.float32)
                 out['edge_logits'] = np.asarray(edge_logits, dtype=np.float32)
                 out['bboxes_pt']   = np.asarray(bboxes_pt, dtype=np.float32)
-            return out
+            return out, data
 
         primary = groups if return_groups else det_result
         if return_det:
-            return primary, fcos_results
-        return primary
+            primary = primary, fcos_results
+        return primary, data
+
+    def _detections(self, data):
+        stage1 = self._ensure_stage1(data)
+        results = decode_fcos(
+            stage1['det_cls'], stage1['det_reg'], stage1['det_ctr'],
+            self.img_h, self.img_w, self.det_classes,
+            score_thresh=self.det_score_thresh, nms_iou=self.det_nms_iou,
+        )
+        width, height = data['source_size']
+        sx, sy = width / self.img_w, height / self.img_h
+        for det in results:
+            x0, y0, x1, y1 = det['bbox']
+            det['bbox'] = [x0 * sx, y0 * sy, x1 * sx, y1 * sy]
+        return results
 
     # ------------------------------------------------------------------
     # Public: HTML of one page
@@ -1619,8 +1620,8 @@ class ViGraph(LayoutGraph):
         if groups is None:
             for k in ('return_raw', 'return_det', 'return_groups'):
                 predict_kwargs.pop(k, None)
-            groups = self.predict(page, data_dict=data, return_groups=True,
-                                  _finalize=False, **predict_kwargs)
+            groups, data = self._predict_with_data(
+                page, data_dict=data, return_groups=True, _finalize=False, **predict_kwargs)
         if use_styles and 'spans' not in data:
             # style_hook replaces ctx.data by a copy, so the caller's
             # data_dict stays as it is. Doing it here (after every other
